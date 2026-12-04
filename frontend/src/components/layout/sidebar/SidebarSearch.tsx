@@ -48,23 +48,22 @@ export default function SidebarSearch({ collapsed, onToggle, onSearch }: Sidebar
                 text="搜索"
                 // 只有折叠时显示 Tooltip (以免遮挡输入框)
                 disabled={!collapsed}
-                placement="bottom" // 文字在下方
-                className={clsx(collapsed ? "w-12" : "w-full")} // 折叠时宽度缩小跟随搜索圆圈，居中计算就准了
+                placement="bottom"
+                className={clsx(collapsed ? "w-10" : "w-full")}
             >
                 <div
                     onClick={collapsed ? handleSearchClick : undefined}
                     className={clsx(
-                        "group/search relative flex items-center w-full min-h-12",
+                        "group/search relative flex items-center w-full h-10",
                         collapsed && "cursor-pointer"
                     )}
                 >
                     {/* 背景层 */}
                     <div className={clsx(
-                        "absolute top-1/2 -translate-y-1/2 h-12 transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
-                        "left-0",
+                        "absolute inset-y-0 left-0 rounded-full transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
                         collapsed
-                            ? "w-12 rounded-full bg-transparent group-hover/tooltip:bg-on-surface/8"
-                            : "w-full rounded-full bg-on-surface/5 backdrop-blur-md group-hover/search:bg-on-surface/10 group-focus-within/search:bg-on-surface/10"
+                            ? "w-10 bg-transparent group-hover/tooltip:bg-on-surface/8"
+                            : "w-full bg-on-surface/6 group-hover/search:bg-on-surface/9 group-focus-within/search:bg-on-surface/10"
                     )} />
 
                     {/* 内容容器 */}
@@ -77,14 +76,11 @@ export default function SidebarSearch({ collapsed, onToggle, onSearch }: Sidebar
                                 handleSearchClick();
                             }}
                             className={clsx(
-                                "flex items-center justify-center shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-                                collapsed ? "w-12 h-12" : "ml-1 w-10 h-10 cursor-pointer"
+                                "flex items-center justify-center shrink-0 w-10 h-10 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                                !collapsed && "cursor-pointer"
                             )}
                         >
-                            <MdSearch className={clsx(
-                                "text-[24px] transition-colors",
-                                "text-on-surface-variant"
-                            )} />
+                            <MdSearch className="text-[21px] text-on-surface-variant transition-colors" />
                         </button>
 
                         {/* 输入框 */}
@@ -95,8 +91,8 @@ export default function SidebarSearch({ collapsed, onToggle, onSearch }: Sidebar
                             readOnly={collapsed}
                             onKeyDown={handleKeyDown}
                             className={clsx(
-                                "bg-transparent text-base text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none min-w-0 transition-all duration-300",
-                                collapsed ? "w-0 opacity-0 pointer-events-none" : "w-full opacity-100 ml-2 mr-4"
+                                "bg-transparent text-[14.5px] text-on-surface placeholder:text-on-surface-variant/65 focus:outline-none min-w-0 transition-all duration-300",
+                                collapsed ? "w-0 opacity-0 pointer-events-none" : "w-full opacity-100 ml-1 mr-3"
                             )}
                         />
                     </div>

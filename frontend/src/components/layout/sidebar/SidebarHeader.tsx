@@ -17,43 +17,42 @@ export default function SidebarHeader({ collapsed, onToggle, canGoBack, onBack }
   return (
     <>
       {/* 返回按钮与应用图标 */}
-      <div className="relative flex items-center h-14 w-full px-3 overflow-visible">
+      <div className="relative flex items-center h-12 w-full px-3 overflow-visible">
         <motion.div
           initial={false}
-          animate={{ opacity: canGoBack ? 1 : 0, x: canGoBack ? 0 : -24, scale: canGoBack ? 1 : 0.85 }}
+          animate={{ opacity: canGoBack ? 1 : 0, x: canGoBack ? 0 : -20, scale: canGoBack ? 1 : 0.85 }}
           transition={transition}
           inert={!canGoBack}
           aria-hidden={!canGoBack}
           className={clsx("absolute left-3 z-20", !canGoBack && "pointer-events-none")}
         >
-          {/* 这里也改为 bottom */}
           <CustomTooltip text="返回上级" placement="bottom">
             <button
               onClick={onBack}
               aria-label="返回上级"
-              className="w-12 h-12 flex items-center justify-center rounded-full hover:bg-on-surface/8 transition-colors"
+              className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-on-surface/8 transition-colors"
             >
-              <MdArrowBack className="text-[24px] text-on-surface-variant" />
+              <MdArrowBack className="text-[22px] text-on-surface-variant" />
             </button>
           </CustomTooltip>
         </motion.div>
 
         <motion.div
           initial={false}
-          animate={{ x: canGoBack ? 56 : 0 }}
+          animate={{ x: canGoBack ? 40 : 0 }}
           transition={transition}
           className="flex items-center"
         >
-          <div className="w-12 h-12 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 flex items-center justify-center shrink-0">
             <img
               src={appLogo}
               alt="App Logo"
-              className="w-8 h-8 object-contain rounded-full"
+              className="w-7 h-7 object-contain rounded-full"
             />
           </div>
 
           <span className={clsx(
-            "whitespace-nowrap font-semibold text-lg text-on-surface ml-2 transition-all duration-300",
+            "whitespace-nowrap font-semibold text-[16px] tracking-tight text-on-surface ml-1 transition-all duration-300",
             collapsed ? "opacity-0 w-0 scale-95" : "opacity-100 w-auto scale-100"
           )}>
             Simple Player
@@ -61,29 +60,23 @@ export default function SidebarHeader({ collapsed, onToggle, canGoBack, onBack }
         </motion.div>
       </div>
 
-      {/* 汉堡菜单 (重点修改) */}
-      <div className="px-3 mt-1 flex">
-        {/* Tooltip 只包裹按钮本身，不占满整行，这样 tooltip 会出现在图标下方 */}
+      {/* 汉堡菜单 */}
+      <div className="px-3 mt-0.5 flex">
         <CustomTooltip
           text={collapsed ? "展开菜单" : "收起菜单"}
           placement="bottom"
-        // 移除 w-full，让 tooltip 只包裹按钮本身
         >
           <button
             onClick={onToggle}
-            // 关键：固定 w-12，这样它永远靠左，背景色也永远只包住图标
-            className="group relative flex items-center justify-center w-12 min-h-[56px]"
+            className="group relative flex items-center justify-center w-10 h-10"
           >
-            {/* 背景层：固定 w-12，只在 hover 时出现 */}
             <div className={clsx(
-              "absolute top-1/2 -translate-y-1/2 h-10 rounded-2xl transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
-              "left-0 w-12", // 始终固定宽度和位置
+              "absolute inset-0 rounded-full transition-colors duration-200",
               "bg-transparent group-hover:bg-on-surface/8"
             )} />
 
-            {/* 图标 */}
-            <div className="relative z-10 w-12 h-12 flex items-center justify-center shrink-0">
-              <MdMenu className="text-[24px] text-on-surface-variant" />
+            <div className="relative z-10 w-10 h-10 flex items-center justify-center shrink-0">
+              <MdMenu className="text-[22px] text-on-surface-variant" />
             </div>
           </button>
         </CustomTooltip>

@@ -10,7 +10,7 @@ import { useSelectionStore } from '@/store/useSelectionStore';
 import { AnimatePresence, motion } from 'framer-motion';
 
 import TitleBar from '@/components/layout/TitleBar';
-import Sidebar from '@/components/layout/Sidebar';
+import Sidebar, { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_EXPANDED_WIDTH } from '@/components/layout/Sidebar';
 import GlobalDetailStack from '@/components/layout/GlobalDetailStack';
 import RetainedMediaPage from '@/components/layout/RetainedMediaPage';
 import { ContentSurface } from '@/components/layout/ContentSurface';
@@ -140,14 +140,14 @@ function App() {
     const handleResize = () => {
       setWindowWidth(window.innerWidth);
       setIsCompactSidebar(window.innerWidth < 768);
-      const nextSidebarOffset = window.innerWidth < 768 || sidebarCollapsed ? 72 : 280;
+      const nextSidebarOffset = window.innerWidth < 768 || sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH;
       if (window.innerWidth - nextSidebarOffset < FULL_PLAYER_MIN_WIDTH) setIsQueueOpen(false);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, [sidebarCollapsed]);
 
-  const sidebarOffset = isSidebarOverlay || sidebarCollapsed ? 72 : 280;
+  const sidebarOffset = isSidebarOverlay || sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH;
   const mainContentWidth = windowWidth - sidebarOffset;
   // 以队列收起时的完整控件为基准，避免队列自身占宽触发关闭。
   const canShowQueue = mainContentWidth >= FULL_PLAYER_MIN_WIDTH;
@@ -247,7 +247,7 @@ function App() {
           <SelectionMenuBar leftOffset={sidebarOffset} />
           {isSidebarOverlay && !sidebarCollapsed && (
             <div
-              className="absolute inset-y-0 left-18 right-0 z-96 bg-primary/5 backdrop-blur-[2px] animate-in fade-in duration-200 rounded-2xl"
+              className="absolute inset-y-0 left-16 right-0 z-96 bg-primary/5 backdrop-blur-[2px] animate-in fade-in duration-200 rounded-2xl"
               onClick={() => setSidebarCollapsed(true)}
             />
           )}
@@ -259,7 +259,7 @@ function App() {
               collapsed={sidebarCollapsed}
               onToggle={() => {
                 setSidebarCollapsed((prev) => !prev);
-                if (windowWidth - 280 < FULL_PLAYER_MIN_WIDTH) setIsQueueOpen(false);
+                if (windowWidth - SIDEBAR_EXPANDED_WIDTH < FULL_PLAYER_MIN_WIDTH) setIsQueueOpen(false);
               }}
               canGoBack={mainHistory.length > 0 || hasOverlay || activePlaylistDetail !== null || isFullScreen}
               onBack={handleBack}
