@@ -151,9 +151,9 @@ export default function ArtistDetailView({
             className={index === sortedAlbums.length - 1 ? "" : "pb-12"}
         >
             <div
-                className="flex flex-col md:flex-row gap-6 md:gap-0"
+                className="flex flex-col @min-[720px]:flex-row gap-6 @min-[720px]:gap-0"
             >
-                <div className="w-67.5 shrink-0 flex flex-col gap-3 mx-auto md:mx-0">
+                <div className="w-67.5 shrink-0 flex flex-col gap-3 mx-auto @min-[720px]:mx-0">
                     <div
                         className="aspect-square w-full rounded-xl shadow-lg bg-neutral-200 dark:bg-neutral-800 overflow-hidden cursor-pointer group relative"
                         onClick={() => onPlayAlbum(album)}
@@ -180,7 +180,7 @@ export default function ArtistDetailView({
                             />
                         </div>
                     </div>
-                    <div className="px-1 text-center md:text-left">
+                    <div className="px-1 text-center @min-[720px]:text-left">
                         <h3
                             className="font-bold text-neutral-900 dark:text-neutral-50 text-lg leading-tight cursor-pointer hover:text-primary transition-colors"
                             onClick={() => onOpenAlbum(album)}
@@ -190,7 +190,7 @@ export default function ArtistDetailView({
                         <div className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
                             {album.artist}
                         </div>
-                        <div className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5 flex justify-center md:justify-start gap-2">
+                        <div className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5 flex justify-center @min-[720px]:justify-start gap-2">
                             <span>{album.songs[0]?.year || "Unknown Year"}</span>
                             {album.songs[0]?.genre && (
                                 <>
@@ -228,15 +228,15 @@ export default function ArtistDetailView({
     ), [sortedAlbums.length, sortedSongs, onPlayAlbum, onOpenAlbum, onPlaySong, onDeleteSong, handleOpenAlbumByName]);
 
     return (
-        <div ref={detailRef} className="flex flex-col h-full relative isolate">
+        <div ref={detailRef} className="@container flex flex-col h-full relative isolate">
             <DetailScrollHeader />
 
             {/* Header Section */}
-            <div className="flex flex-col md:flex-row gap-8 mb-8 px-6 pt-6 relative z-10">
+            <div className="flex flex-col @min-[720px]:flex-row gap-8 mb-8 px-6 pt-6 relative z-10">
                 {/* (Back Button Removed) */}
 
                 {/* Artist Cover */}
-                <SharedCover source={transitionSource} className="w-67.5 h-67.5 rounded-full shadow-lg bg-neutral-200 dark:bg-neutral-800 overflow-hidden shrink-0 mx-auto md:mx-0 mt-8 md:mt-0">
+                <SharedCover source={transitionSource} className="w-67.5 h-67.5 rounded-full shadow-lg bg-neutral-200 dark:bg-neutral-800 overflow-hidden shrink-0 mx-auto @min-[720px]:mx-0 mt-8 @min-[720px]:mt-0">
                     {artist.songs.length > 0 ? (
                         <CoverImage
                             song={artist.songs[0]}
@@ -251,12 +251,12 @@ export default function ArtistDetailView({
                 </SharedCover>
 
                 {/* Info & Actions */}
-                <div className="flex flex-col justify-center gap-4 text-center md:text-left min-w-0 flex-1 pb-2">
+                <div className="flex flex-col justify-center gap-4 text-center @min-[720px]:text-left min-w-0 flex-1 pb-2">
                     <div>
-                        <h2 className="text-3xl md:text-4xl font-bold text-neutral-900 dark:text-neutral-50 mb-2 wrap-break-words leading-tight">
+                        <h2 className="text-3xl @min-[720px]:text-4xl font-bold text-neutral-900 dark:text-neutral-50 mb-2 wrap-break-words leading-tight">
                             {artist.name}
                         </h2>
-                        <div className="text-neutral-500 dark:text-neutral-400 font-medium flex flex-wrap items-center justify-center md:justify-start gap-2">
+                        <div className="text-neutral-500 dark:text-neutral-400 font-medium flex flex-wrap items-center justify-center @min-[720px]:justify-start gap-2">
                             <span>{artist.albumCount} 个专辑</span>
                             <span>•</span>
                             <span>{artist.count} 首歌曲</span>

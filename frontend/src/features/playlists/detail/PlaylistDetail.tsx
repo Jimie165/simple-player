@@ -357,75 +357,77 @@ export default function PlaylistDetail({ id, name: initialName, transitionSource
                     />
                 </div>
 
-                <div className="relative z-10 pl-12 pr-8 py-8 pt-28 md:pt-10 flex flex-col md:flex-row gap-8 items-center md:items-end">
-                    {/* Cover Art */}
-                    <div className="shrink-0 group relative">
-                        <SharedCover source={transitionSource} className={clsx(
-                            "w-67.5 h-67.5 rounded-xl shadow-2xl flex items-center justify-center overflow-hidden",
-                            isFavorites ? "bg-linear-to-br from-red-500 to-pink-600" : "bg-neutral-200 dark:bg-neutral-800"
-                        )}>
-                            {isFavorites ? (
-                                <img src={favoritesCover} alt="" loading="eager" decoding="sync" className="w-full h-full object-cover" />
-                            ) : loading ? null : coverPath ? (
-                                <CoverImage src={coverPath} className="w-full h-full object-cover" />
-                            ) : (
-                                <PlaylistCoverCollage
-                                    songs={sortedSongs}
-                                    className="w-full h-full"
-                                />
+                <div className="@container">
+                    <div className="relative z-10 pl-12 pr-8 py-8 pt-28 @min-[720px]:pt-10 flex flex-col @min-[720px]:flex-row gap-8 items-center @min-[720px]:items-end">
+                        {/* Cover Art */}
+                        <div className="shrink-0 group relative">
+                            <SharedCover source={transitionSource} className={clsx(
+                                "w-67.5 h-67.5 rounded-xl shadow-2xl flex items-center justify-center overflow-hidden",
+                                isFavorites ? "bg-linear-to-br from-red-500 to-pink-600" : "bg-neutral-200 dark:bg-neutral-800"
+                            )}>
+                                {isFavorites ? (
+                                    <img src={favoritesCover} alt="" loading="eager" decoding="sync" className="w-full h-full object-cover" />
+                                ) : loading ? null : coverPath ? (
+                                    <CoverImage src={coverPath} className="w-full h-full object-cover" />
+                                ) : (
+                                    <PlaylistCoverCollage
+                                        songs={sortedSongs}
+                                        className="w-full h-full"
+                                    />
+                                )}
+                            </SharedCover>
+
+                            {/* Edit Button Overlay */}
+                            {!isFavorites && entered && isPresent && isActive && (
+                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-xl">
+                                    <CustomTooltip text="编辑信息" placement="top">
+                                        <button
+                                            onClick={() => setIsEditOpen(true)}
+                                            className="p-3 rounded-full bg-white/20 backdrop-blur-md text-white hover:bg-white/30 transition-all transform hover:scale-105"
+                                        >
+                                            <MdEdit className="text-2xl" />
+                                        </button>
+                                    </CustomTooltip>
+                                </div>
                             )}
-                        </SharedCover>
-
-                        {/* Edit Button Overlay */}
-                        {!isFavorites && entered && isPresent && isActive && (
-                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-xl">
-                                <CustomTooltip text="编辑信息" placement="top">
-                                    <button
-                                        onClick={() => setIsEditOpen(true)}
-                                        className="p-3 rounded-full bg-white/20 backdrop-blur-md text-white hover:bg-white/30 transition-all transform hover:scale-105"
-                                    >
-                                        <MdEdit className="text-2xl" />
-                                    </button>
-                                </CustomTooltip>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Metadata */}
-                    <div className="flex-1 min-w-0 flex flex-col gap-2 text-center md:text-left items-center md:items-start">
-                        <h1 className="text-3xl md:text-5xl font-bold text-on-surface text-balance">
-                            {displayName}
-                        </h1>
-
-                        {displayDesc && (
-                            <p className="text-on-surface-variant/80 max-w-lg line-clamp-2">
-                                {displayDesc}
-                            </p>
-                        )}
-
-                        <div className="flex items-center gap-2 text-sm text-on-surface-variant font-medium mt-1">
-                            <span>{sortedSongs.length} 首歌曲</span>
-                            <span>•</span>
-                            <span>{formatTotalDuration(totalDuration)}</span>
                         </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-3 mt-4">
-                            <button
-                                onClick={() => { void handlePlayAll().catch(console.error); }}
-                                className="flex items-center gap-2 px-6 py-2.5 bg-primary base-theme:dark:bg-primary-container base-theme:dark:text-on-primary-container text-on-primary rounded-full hover:bg-primary/90 base-theme:dark:hover:bg-on-primary transition-all font-medium shadow-xs hover:shadow-sm active:scale-95"
-                            >
-                                <MdPlayArrow className="text-2xl" />
-                                播放
-                            </button>
-                            <button
-                                onClick={() => { void handleShuffle().catch(console.error); }}
-                                className="flex items-center gap-2 btn-blur text-primary base-theme:bg-secondary-container base-theme:text-on-secondary-container base-theme:hover:bg-secondary-container/80 px-6 py-2.5 rounded-full font-medium transition-all hover:bg-surface-container-highest"
-                            >
-                                <MdShuffle className="text-xl" />
-                                随机播放
-                            </button>
+                        {/* Metadata */}
+                        <div className="flex-1 min-w-0 flex flex-col gap-2 text-center @min-[720px]:text-left items-center @min-[720px]:items-start">
+                            <h1 className="text-3xl @min-[720px]:text-5xl font-bold text-on-surface text-balance">
+                                {displayName}
+                            </h1>
 
+                            {displayDesc && (
+                                <p className="text-on-surface-variant/80 max-w-lg line-clamp-2">
+                                    {displayDesc}
+                                </p>
+                            )}
+
+                            <div className="flex items-center gap-2 text-sm text-on-surface-variant font-medium mt-1">
+                                <span>{sortedSongs.length} 首歌曲</span>
+                                <span>•</span>
+                                <span>{formatTotalDuration(totalDuration)}</span>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex flex-wrap items-center justify-center @min-[720px]:justify-start gap-3 mt-4">
+                                <button
+                                    onClick={() => { void handlePlayAll().catch(console.error); }}
+                                    className="flex items-center gap-2 px-6 py-2.5 bg-primary base-theme:dark:bg-primary-container base-theme:dark:text-on-primary-container text-on-primary rounded-full hover:bg-primary/90 base-theme:dark:hover:bg-on-primary transition-all font-medium shadow-xs hover:shadow-sm active:scale-95"
+                                >
+                                    <MdPlayArrow className="text-2xl" />
+                                    播放
+                                </button>
+                                <button
+                                    onClick={() => { void handleShuffle().catch(console.error); }}
+                                    className="flex items-center gap-2 btn-blur text-primary base-theme:bg-secondary-container base-theme:text-on-secondary-container base-theme:hover:bg-secondary-container/80 px-6 py-2.5 rounded-full font-medium transition-all hover:bg-surface-container-highest"
+                                >
+                                    <MdShuffle className="text-xl" />
+                                    随机播放
+                                </button>
+
+                            </div>
                         </div>
                     </div>
                 </div>
