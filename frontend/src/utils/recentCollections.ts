@@ -38,6 +38,25 @@ export function playlistSnapshotItem(songs: SongMetadata[], context?: QueueConte
     };
 }
 
+export function playlistRecentItem(
+    id: number | 'favorites',
+    title: string,
+    songs: SongMetadata[],
+    coverPath?: string | null
+): RecentItem {
+    return {
+        id: `playlist:${id}`,
+        type: 'playlist',
+        title,
+        description: `${songs.length} 首歌曲`,
+        cover: null,
+        cover_path: id === 'favorites' ? null : (coverPath || null),
+        path: songs[0]?.path || '',
+        lastPlayed: Date.now(),
+        isLibraryItem: true,
+    };
+}
+
 export function artistRecentItem(name: string, songs: SongMetadata[], cover?: string | null): RecentItem {
     const id = `artist:${name}`;
     return {

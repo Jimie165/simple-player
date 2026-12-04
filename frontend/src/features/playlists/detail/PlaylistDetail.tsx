@@ -22,6 +22,7 @@ import CoverImage from '@/components/common/CoverImage';
 import PlaylistCoverCollage from '@/components/common/PlaylistCoverCollage';
 import PlaylistSearchControl from '@/features/playlists/detail/PlaylistSearchControl';
 import SortMenu from '@/components/common/SortMenu';
+import { playlistRecentItem } from '@/utils/recentCollections';
 import { runPlaylistDataRefresh } from '@/features/playlists/playlistDataRefresh';
 
 import { libraryService } from '@/services/libraryService';
@@ -172,6 +173,7 @@ export default function PlaylistDetail({ id, name: initialName, transitionSource
             await playList({
                 songs: filteredSongs,
                 startIndex: 0,
+                options: { recentItem: playlistRecentItem(id, displayName, filteredSongs, playlistInfo?.cover_path) },
                 context: {
                     type: 'playlist_detail',
                     name: displayName,
@@ -189,6 +191,7 @@ export default function PlaylistDetail({ id, name: initialName, transitionSource
         if (filteredSongs.length > 0) {
             await shufflePlay({
                 songs: filteredSongs,
+                options: { recentItem: playlistRecentItem(id, displayName, filteredSongs, playlistInfo?.cover_path) },
                 context: {
                     type: 'playlist_detail',
                     name: displayName,
