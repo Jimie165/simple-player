@@ -1,0 +1,43 @@
+.horizontal-shelf { position: relative; min-width: 0; margin-inline: -34px; padding-inline: 34px; }
+.horizontal-shelf-viewport {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--shelf-item-width, 200px);
+    gap: var(--shelf-gap, 24px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding: 4px 0 12px;
+}
+.horizontal-shelf-viewport::-webkit-scrollbar { display: none; }
+.horizontal-shelf-viewport > * { min-width: 0; scroll-snap-align: start; }
+.horizontal-shelf-arrow {
+    position: absolute;
+    z-index: 20;
+    top: var(--shelf-arrow-top, calc(50% - 4px));
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 56px;
+    border-radius: 999px;
+    color: var(--color-on-surface);
+    background: color-mix(in srgb, var(--color-surface-container-high) 90%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms;
+}
+.horizontal-shelf-arrow > svg { width: 12px; height: 32px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.horizontal-shelf-previous { left: 0; }
+.horizontal-shelf-next { right: 0; }
+.horizontal-shelf:hover .horizontal-shelf-arrow:not(:disabled),
+.horizontal-shelf:has(:focus-visible) .horizontal-shelf-arrow:not(:disabled) { opacity: 1; pointer-events: auto; }
+.horizontal-shelf-arrow:disabled { visibility: hidden; }
+.horizontal-shelf :focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+@media (hover: none) {
+    .horizontal-shelf-arrow:not(:disabled) { opacity: 1; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .horizontal-shelf-arrow { transition: none; }
+}

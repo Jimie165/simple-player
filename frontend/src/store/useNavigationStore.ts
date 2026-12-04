@@ -217,6 +217,8 @@ export const useNavigationStore = create<NavigationState>()((set, get) => ({
             targetTab = tab || state.lastVideoTab || 'all';
         } else if (page === 'settings') {
             targetTab = tab || 'general';
+        } else if (page === 'search') {
+            targetTab = tab || 'all';
         }
 
         // Update persistence immediately for target page

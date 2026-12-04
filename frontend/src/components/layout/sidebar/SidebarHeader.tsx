@@ -39,8 +39,9 @@ export default function SidebarHeader({ collapsed, onToggle, canGoBack, onBack }
 
         <motion.div
           initial={false}
-          animate={{ x: canGoBack ? 40 : 0 }}
+          animate={{ x: canGoBack ? 40 : 0, opacity: canGoBack && collapsed ? 0 : 1 }}
           transition={transition}
+          aria-hidden={canGoBack && collapsed}
           className="flex items-center"
         >
           <div className="w-10 h-10 flex items-center justify-center shrink-0">

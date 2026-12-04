@@ -1,9 +1,8 @@
 import clsx from 'clsx';
 import { useEffect, useId, useState } from 'react';
 import { LayoutGroup } from 'framer-motion';
-import { MdHomeFilled, MdLibraryMusic, MdVideoLibrary, MdFeaturedPlayList, MdFavorite, MdQueueMusic, MdSettings } from 'react-icons/md';
+import { MdHomeFilled, MdLibraryMusic, MdVideoLibrary, MdFeaturedPlayList, MdFavorite, MdQueueMusic, MdSettings, MdSearch } from 'react-icons/md';
 import SidebarHeader from '@/components/layout/sidebar/SidebarHeader';
-import SidebarSearch from '@/components/layout/sidebar/SidebarSearch';
 import SidebarNavButton from '@/components/layout/sidebar/SidebarNavButton';
 import type { NavItem } from '@/components/layout/sidebar/SidebarNavButton';
 import { useNavigationStore } from '@/store/useNavigationStore';
@@ -19,7 +18,6 @@ interface SidebarProps {
     onToggle: () => void;
     canGoBack: boolean;
     onBack: () => void;
-    onSearch: (query: string) => void;
     isOverlay?: boolean;
     onRequestClose?: () => void;
 }
@@ -28,6 +26,7 @@ export const SIDEBAR_COLLAPSED_WIDTH = 64;
 export const SIDEBAR_EXPANDED_WIDTH = 224;
 
 const navItems: NavItem[] = [
+    { id: 'search', icon: MdSearch, label: '搜索' },
     { id: 'home', icon: MdHomeFilled, label: '主页' },
     { id: 'library', icon: MdLibraryMusic, label: '音乐库' },
     { id: 'videos', icon: MdVideoLibrary, label: '视频库' },
@@ -68,7 +67,6 @@ export default function Sidebar({
     onToggle,
     canGoBack,
     onBack,
-    onSearch,
     isOverlay = false,
     onRequestClose
 }: SidebarProps) {
@@ -161,11 +159,6 @@ export default function Sidebar({
                             onToggle={onToggle}
                             canGoBack={canGoBack}
                             onBack={onBack}
-                        />
-                        <SidebarSearch
-                            collapsed={collapsed}
-                            onToggle={onToggle}
-                            onSearch={onSearch}
                         />
                     </div>
 

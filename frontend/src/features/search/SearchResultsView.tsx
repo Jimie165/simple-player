@@ -1,52 +1,130 @@
-import VirtualizedGrid from '@/components/common/VirtualizedGrid';
-import { useState, useEffect, useMemo } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import clsx from 'clsx';
+import { MdClose, MdSearch } from 'react-icons/md';
 import type { SongMetadata } from '@/types';
 import type { VideoMetadata } from '@/types/video';
 import { libraryService } from '@/services/libraryService';
 import PageContainer from '@/components/layout/PageContainer';
 import SongListView from '@/features/library/components/SongListView';
-import ArtistGridView, { type ArtistData } from '@/features/library/components/ArtistGridView';
-import AlbumGridView, { type AlbumData } from '@/features/library/components/AlbumGridView';
-import { MdSearch } from 'react-icons/md';
+import type { ArtistData } from '@/features/library/components/ArtistGridView';
+import type { AlbumData } from '@/features/library/components/AlbumGridView';
+import CoverImage from '@/components/common/CoverImage';
+import SharedCover from '@/components/common/SharedCover';
+import CardPlayButton from '@/components/common/CardPlayButton';
+import HorizontalShelf from '@/components/common/HorizontalShelf';
+import SectionChevron from '@/components/common/SectionChevron';
+import SongCoverOverlay from '@/components/common/SongCoverOverlay';
+import SmartMusicContextMenu from '@/components/common/SmartMusicContextMenu';
+import MusicContextMenu from '@/components/common/MusicContextMenu';
 import { usePlaybackActions } from '@/hooks/playback/usePlaybackActions';
 import { albumRecentItem } from '@/utils/musicItemUtils';
 import { artistRecentItem } from '@/utils/recentCollections';
 import { useNavigationStore } from '@/store/useNavigationStore';
+import { useThemeStore } from '@/store/useThemeStore';
+import { getDetailMotion } from '@/utils/viewTransition';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { formatTime } from '@/utils/time';
-import CoverImage from '@/components/common/CoverImage';
-import { getSparseGridStyle } from '@/utils/gridLayout';
-import CustomTooltip from '@/components/common/CustomTooltip';
 import { buildAlbums } from '@/features/library/utils/grouping';
+import '@/features/search/SearchResults.css';
 
 interface SearchResultsViewProps {
     query: string;
 }
 
-export default function SearchResultsView({ query }: SearchResultsViewProps) {
+type SearchSection = 'all' | 'top' | 'artists' | 'albums' | 'songs' | 'videos';
+type TopSearchResult =
+    | { kind: 'artist'; item: ArtistData }
+    | { kind: 'album'; item: AlbumData }
+    | { kind: 'song'; item: SongMetadata };
+
+const sectionNames: Record<SearchSection, string> = {
+    all: '全部',
+    top: '最佳结果',
+    artists: '艺人',
+    albums: '专辑',
+    songs: '歌曲',
+    videos: '视频',
+};
+
+const getNow = () => Date.now();
+
+const normalize = (value: string) =>
+    value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+
+function rankLocalResults(
+    query: string,
+    artists: ArtistData[],
+    albums: AlbumData[],
+    songs: SongMetadata[],
+): TopSearchResult[] {
+    const keyword = normalize(query);
+    const match = (name: string) => {
+        const value = normalize(name);
+        return value === keyword ? 3 : value.startsWith(keyword) ? 2 : value.includes(keyword) ? 1 : 0;
+    };
+    const candidates: TopSearchResult[] = [
+        ...artists.slice(0, 6).map((item) => ({ kind: 'artist' as const, item })),
+        ...songs.slice(0, 12).map((item) => ({ kind: 'song' as const, item })),
+        ...albums.slice(0, 6).map((item) => ({ kind: 'album' as const, item })),
+    ];
+    return candidates
+        .map((result, order) => ({
+            result,
+            order,
+            score: match(result.kind === 'song' ? result.item.title : result.item.name),
+        }))
+        .sort(
+            (a, b) =>
+                b.score - a.score ||
+                Number(b.result.kind === 'song') - Number(a.result.kind === 'song') ||
+                a.order - b.order,
+        )
+        .map(({ result }) => result);
+}
+
+export default function SearchResultsView({ query: initialQuery }: SearchResultsViewProps) {
+    const searchId = useId();
+    const reducedMotion = useReducedMotion();
+    const searchTransition = reducedMotion
+        ? { duration: 0 }
+        : { type: 'spring' as const, stiffness: 360, damping: 34 };
+
+    const [inputQuery, setInputQuery] = useState(initialQuery);
+    const [activeQuery, setActiveQuery] = useState(initialQuery.trim());
     const [results, setResults] = useState<SongMetadata[]>([]);
     const [videoResults, setVideoResults] = useState<VideoMetadata[]>([]);
     const [completedQuery, setCompletedQuery] = useState<string | null>(null);
-    // 防抖等待也属于加载阶段，只有当前关键词的请求结束后才展示结果或空态。
-    const loading = Boolean(query.trim()) && completedQuery !== query;
     const [error, setError] = useState<string | null>(null);
 
-    // Player controls
+    const loading = Boolean(activeQuery) && completedQuery !== activeQuery;
+
     const { pausePlayback, playSong, playList } = usePlaybackActions();
-    const { push } = useNavigationStore();
-    const setVideoMode = usePlayerStore(s => s.setVideoMode);
-    const setVideoMetadata = usePlayerStore(s => s.setVideoMetadata);
-    const setVideoQueue = usePlayerStore(s => s.setVideoQueue);
-    const addToRecent = useLibraryStore(s => s.addToRecent);
+    const { push, navigate, currentTab } = useNavigationStore();
+    const moreTransitionsEnabled = useThemeStore((state) => state.moreTransitionsEnabled);
+    const detailMotion = getDetailMotion(undefined, undefined, moreTransitionsEnabled);
+    const section: SearchSection =
+        currentTab === 'top' ||
+        currentTab === 'artists' ||
+        currentTab === 'albums' ||
+        currentTab === 'songs' ||
+        currentTab === 'videos'
+            ? currentTab
+            : 'all';
+    const setVideoMode = usePlayerStore((s) => s.setVideoMode);
+    const setVideoMetadata = usePlayerStore((s) => s.setVideoMetadata);
+    const setVideoQueue = usePlayerStore((s) => s.setVideoQueue);
+    const addToRecent = useLibraryStore((s) => s.addToRecent);
 
     useEffect(() => {
         let isCancelled = false;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 搜索词变化进入防抖等待前重置已完成查询标记
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 搜索词变化前重置已完成标记
         setCompletedQuery(null);
 
         const performSearch = async () => {
-            if (!query.trim()) {
+            if (!activeQuery) {
                 setResults([]);
                 setVideoResults([]);
                 setError(null);
@@ -54,11 +132,10 @@ export default function SearchResultsView({ query }: SearchResultsViewProps) {
             }
 
             setError(null);
-
             try {
                 const [songs, videos] = await Promise.all([
-                    libraryService.search(query),
-                    libraryService.searchVideos(query),
+                    libraryService.search(activeQuery),
+                    libraryService.searchVideos(activeQuery),
                 ]);
 
                 if (!isCancelled) {
@@ -67,43 +144,28 @@ export default function SearchResultsView({ query }: SearchResultsViewProps) {
                 }
             } catch (err) {
                 if (!isCancelled) {
-                    console.error("Search failed:", err);
-                    setError("搜索失败，请稍后重试");
+                    console.error('Search failed:', err);
+                    setError('搜索失败，请稍后重试');
                 }
             } finally {
                 if (!isCancelled) {
-                    setCompletedQuery(query);
+                    setCompletedQuery(activeQuery);
                 }
             }
         };
 
-        const timer = setTimeout(() => {
-            void (performSearch()).catch(console.error);
-        }, 300);
-
+        void performSearch();
         return () => {
             isCancelled = true;
-            clearTimeout(timer);
         };
-    }, [query]);
+    }, [activeQuery]);
 
-    // Categorize Results
     const { matchingArtists, matchingAlbums, matchingSongs } = useMemo(() => {
-        const lowerQuery = query.toLowerCase();
-
-        // 1. Group all songs by Artist and Album first to construct full objects
-        // We only care about Artists/Albums that MATCH the query.
-        // However, a Song might match the query but its Artist doesn't.
-        // In WMP logic, usually:
-        // - Artists section: Artists whose name matches
-        // - Albums section: Albums whose name matches
-        // - Songs section: Songs whose title matches
-
+        const lowerQuery = activeQuery.toLowerCase();
         const artistMap = new Map<string, SongMetadata[]>();
         const matchedSongs: SongMetadata[] = [];
 
-        results.forEach(song => {
-            // Check Song Match - match against title, artist, or album to be inclusive
+        results.forEach((song) => {
             const matchTitle = song.title && song.title.toLowerCase().includes(lowerQuery);
             const matchArtist = song.artist && song.artist.toLowerCase().includes(lowerQuery);
             const matchAlbum = song.album && song.album.toLowerCase().includes(lowerQuery);
@@ -112,63 +174,113 @@ export default function SearchResultsView({ query }: SearchResultsViewProps) {
                 matchedSongs.push(song);
             }
 
-            // Group for Artist check
             if (song.artist) {
                 const artistKey = song.artist;
                 if (!artistMap.has(artistKey)) artistMap.set(artistKey, []);
                 artistMap.get(artistKey)?.push(song);
             }
-
         });
 
-        // Filter Artists
-        const finalArtists: ArtistData[] = [];
-        for (const [name, songs] of artistMap.entries()) {
+        const artistsList: ArtistData[] = [];
+        artistMap.forEach((songs, name) => {
             if (name.toLowerCase().includes(lowerQuery)) {
-                // Construct ArtistData
-                // Find distinct albums
-                const albums = new Set(songs.map(s => s.album).filter(Boolean));
-                finalArtists.push({
+                const coverSong = songs.find((s) => s.cover_path) || songs[0];
+                const albumSet = new Set(songs.map((s) => s.album || '未知专辑'));
+                artistsList.push({
                     name,
-                    cover: songs.find(s => s.cover_path)?.cover_path || null,
+                    cover: coverSong?.cover_path || null,
                     count: songs.length,
-                    albumCount: albums.size,
-                    songs
+                    albumCount: albumSet.size,
+                    songs,
                 });
             }
-        }
+        });
 
-        // Filter Albums
-        const finalAlbums: AlbumData[] = buildAlbums(results, 'name')
-            .filter(album => album.name.toLowerCase().includes(lowerQuery));
+        const albumsList: AlbumData[] = buildAlbums(results, 'name').filter((album) =>
+            album.name.toLowerCase().includes(lowerQuery),
+        );
 
         return {
-            matchingArtists: finalArtists,
-            matchingAlbums: finalAlbums,
-            matchingSongs: matchedSongs
+            matchingArtists: artistsList,
+            matchingAlbums: albumsList,
+            matchingSongs: matchedSongs,
         };
-    }, [results, query]);
+    }, [results, activeQuery]);
 
-    const handlePlayVideo = async (video: VideoMetadata) => {
-        const queue = videoResults.map((v) => ({
-            id: v.id,
+    const topResults = useMemo(
+        () => rankLocalResults(activeQuery, matchingArtists, matchingAlbums, matchingSongs),
+        [activeQuery, matchingArtists, matchingAlbums, matchingSongs],
+    );
+
+    const submitSearch = (event: FormEvent) => {
+        event.preventDefault();
+        const trimmed = inputQuery.trim();
+        if (!trimmed) return;
+        setActiveQuery(trimmed);
+        navigate('search', 'all', trimmed);
+    };
+
+    const clearSearch = () => {
+        setInputQuery('');
+        setActiveQuery('');
+        navigate('search', 'all', '');
+    };
+
+    const openArtist = (artist: ArtistData) => {
+        push({ type: 'artist_detail', data: artist });
+    };
+
+    const openAlbum = (album: AlbumData) => {
+        push({ type: 'album_detail', data: album });
+    };
+
+    const playArtist = (artist: ArtistData) => {
+        if (artist.songs.length > 0) {
+            void playList({
+                songs: artist.songs,
+                options: { recentItem: artistRecentItem(artist.name, artist.songs, artist.cover) },
+                context: { type: 'artist_detail', name: artist.name, id: artist.name },
+            }).catch(console.error);
+        }
+    };
+
+    const playAlbum = (album: AlbumData) => {
+        if (album.songs.length > 0) {
+            void playList({
+                songs: album.songs,
+                options: { recentItem: albumRecentItem(album.name, album.artist, album.songs, album.cover_path) },
+                context: { type: 'album_detail', name: album.name, id: album.name },
+            }).catch(console.error);
+        }
+    };
+
+    const playMatchedSong = (index: number) => {
+        const song = matchingSongs[index];
+        if (!song) return;
+        void playSong({
+            song,
+            index,
+            playlist: matchingSongs,
+            context: { type: 'search', name: `搜索: ${activeQuery}` },
+        });
+    };
+
+    const playVideo = (video: VideoMetadata, index: number) => {
+        const queue: SongMetadata[] = videoResults.map((v) => ({
             title: v.title,
-            artist: "视频",
-            album: v.folder_id ? "文件夹" : "未知",
+            artist: '视频',
+            album: '',
             duration: v.duration,
             path: v.path,
             cover_path: v.thumbnail_path,
         }));
-        let index = videoResults.findIndex(v => v.id === video.id);
-        if (index < 0) index = 0;
-
         setVideoQueue(queue, index);
         setVideoMetadata(queue[index]);
         setVideoMode(true);
-
-        if (usePlayerStore.getState().isPlaying) await pausePlayback();
+        if (usePlayerStore.getState().isPlaying) {
+            void pausePlayback();
+        }
         usePlayerStore.getState().setMediaKind('video');
-
         addToRecent({
             id: video.path,
             type: 'video',
@@ -177,171 +289,492 @@ export default function SearchResultsView({ query }: SearchResultsViewProps) {
             cover: null,
             cover_path: video.thumbnail_path,
             path: video.path,
-            // eslint-disable-next-line react-hooks/purity -- 点击事件回调中记录播放时间戳，非渲染期调用
-            lastPlayed: Date.now(),
-            artist: "视频",
-            album: video.folder_id ? "文件夹" : undefined,
-            isLibraryItem: true
+            lastPlayed: getNow(),
         });
     };
 
-    const handlePlay = async (song: SongMetadata, index: number, options?: { restartIfCurrent?: boolean }) => {
-        await playSong({
-            song,
-            index,
-            playlist: matchingSongs, // Use only matched songs playlist
-            options
-        });
-    };
-
-    const hasAnyResults = matchingArtists.length > 0 || matchingAlbums.length > 0 || matchingSongs.length > 0 || videoResults.length > 0;
-
-    return (
-        <PageContainer title={`搜索: "${query}"`}>
-            {loading ? (
-                <div className="flex h-64 items-center justify-center text-neutral-500">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-neutral-500"></div>
-                </div>
-            ) : error ? (
-                <div className="flex flex-col h-64 items-center justify-center text-red-500">
-                    <p className="text-lg font-medium">{error}</p>
-                </div>
-            ) : hasAnyResults ? (
-                <div className="flex flex-col gap-8">
-                    {/* Artists Section */}
-                    {matchingArtists.length > 0 && (
-                        <section>
-                            <h2 className="text-xl font-bold mb-4 text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-                                艺人
-                                <span className="text-sm font-normal text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full">
-                                    {matchingArtists.length}
-                                </span>
-                            </h2>
-                            <ArtistGridView
-                                coverScope="search-artists"
-                                artists={matchingArtists}
-                                onPlayArtist={(artist) => {
-                                    if (artist.songs.length > 0) {
-                                        // Reuse logic or import util? Just basic play for now
-                                        void (playList({
-                                            songs: artist.songs,
-                                            options: { recentItem: artistRecentItem(artist.name, artist.songs, artist.cover) },
-                                            context: { type: 'artist_detail', name: artist.name, id: artist.name }
-                                        })).catch(console.error);
-                                    }
-                                }}
-                                onOpenArtist={(artist) => push({ type: 'artist_detail', data: artist })}
-                            />
-                        </section>
+    const renderSearchForm = (pinned: boolean) => (
+        <motion.form
+            layoutId={`${searchId}-search`}
+            transition={searchTransition}
+            onSubmit={submitSearch}
+            style={{ borderRadius: pinned ? 16 : 12 }}
+            className={clsx(
+                'flex w-full items-center overflow-hidden focus-within:ring-2 focus-within:ring-primary/30',
+                pinned
+                    ? 'h-9 max-w-md border border-on-surface/6 bg-on-surface/6 px-3 backdrop-blur-xl'
+                    : 'mx-auto max-w-2xl bg-on-surface/5 px-4 py-3',
+            )}
+        >
+            <motion.div
+                layout="position"
+                transition={searchTransition}
+                className={clsx('flex min-w-0 flex-1 items-center', pinned ? 'gap-2' : 'gap-3')}
+            >
+                <MdSearch
+                    aria-hidden="true"
+                    className={clsx('shrink-0 text-on-surface-variant', pinned ? 'text-base' : 'text-xl')}
+                />
+                <input
+                    autoFocus={!pinned}
+                    value={inputQuery}
+                    onChange={(event) => setInputQuery(event.target.value)}
+                    aria-label="搜索本地音乐与视频"
+                    placeholder="搜索歌曲、艺人、专辑或视频"
+                    maxLength={150}
+                    className={clsx(
+                        'min-w-0 flex-1 bg-transparent text-on-surface outline-none placeholder:text-on-surface-variant/60',
+                        pinned ? 'text-[13px]' : 'text-base',
                     )}
-
-                    {/* Albums Section */}
-                    {matchingAlbums.length > 0 && (
-                        <section>
-                            <h2 className="text-xl font-bold mb-4 text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-                                专辑
-                                <span className="text-sm font-normal text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full">
-                                    {matchingAlbums.length}
-                                </span>
-                            </h2>
-                            <AlbumGridView
-                                coverScope="search-albums"
-                                albums={matchingAlbums}
-                                hideYear={true}
-                                onPlayAlbum={(album) => {
-                                    if (album.songs.length > 0) {
-                                        void (playList({
-                                            songs: album.songs,
-                                            options: { recentItem: albumRecentItem(album.name, album.artist, album.songs, album.cover_path) },
-                                            context: { type: 'album_detail', name: album.name, id: album.name }
-                                        })).catch(console.error);
-                                    }
-                                }}
-                                onOpenAlbum={(album) => push({ type: 'album_detail', data: album })}
-                                onOpenArtist={(artistName) => push({ type: 'artist_detail', data: { name: artistName, songs: [], count: 0, albumCount: 0, cover: null } })}
-                            />
-                        </section>
+                />
+                {inputQuery && (
+                    <button
+                        type="button"
+                        aria-label="清空搜索"
+                        onClick={clearSearch}
+                        className="shrink-0 text-on-surface-variant hover:text-on-surface"
+                    >
+                        <MdClose />
+                    </button>
+                )}
+                <button
+                    type="submit"
+                    disabled={!inputQuery.trim()}
+                    className={clsx(
+                        'shrink-0 font-medium text-primary disabled:opacity-30',
+                        pinned ? 'text-[13px]' : 'text-sm',
                     )}
+                >
+                    搜索
+                </button>
+            </motion.div>
+        </motion.form>
+    );
 
-                    {/* Songs Section */}
-                    {matchingSongs.length > 0 && (
-                        <section>
-                            <h2 className="text-xl font-bold mb-2 text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-                                歌曲
-                                <span className="text-sm font-normal text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full">
-                                    {matchingSongs.length}
-                                </span>
-                            </h2>
-                            <div className="-mx-8">
-                                <SongListView
-                                    songs={matchingSongs}
-                                    onPlay={(song, index, options) => { void handlePlay(song, index, options).catch(console.error); }}
+    const hasResults =
+        matchingArtists.length > 0 ||
+        matchingAlbums.length > 0 ||
+        matchingSongs.length > 0 ||
+        videoResults.length > 0;
+
+    const songColumns = useMemo(() => {
+        const list = matchingSongs.slice(0, 24);
+        return Array.from({ length: Math.ceil(list.length / 3) }, (_, colIndex) =>
+            list.slice(colIndex * 3, colIndex * 3 + 3),
+        );
+    }, [matchingSongs]);
+
+    const heading = (target: Exclude<SearchSection, 'all'>, expandable: boolean) => (
+        <h2>
+            {expandable ? (
+                <button type="button" onClick={() => navigate('search', target, activeQuery)}>
+                    <span>{sectionNames[target]}</span>
+                    <SectionChevron />
+                </button>
+            ) : (
+                sectionNames[target]
+            )}
+        </h2>
+    );
+
+    const renderArtistCard = (artist: ArtistData) => (
+        <article key={artist.name} className="search-artist">
+            <SharedCover data-shelf-cover className="search-portrait">
+                <CoverImage
+                    src={artist.cover}
+                    className="absolute inset-0 size-full"
+                />
+                <button
+                    type="button"
+                    aria-label={`前往艺人 ${artist.name}`}
+                    onClick={() => openArtist(artist)}
+                    className="absolute inset-0 rounded-full"
+                />
+            </SharedCover>
+            <button
+                type="button"
+                className="search-artist-name"
+                onClick={() => openArtist(artist)}
+            >
+                {artist.name}
+            </button>
+        </article>
+    );
+
+    const renderAlbumCard = (album: AlbumData) => (
+        <article key={`${album.name}-${album.artist}`} data-music-context-target className="search-album-card">
+            <SharedCover
+                data-shelf-cover
+                className="group/cover aspect-square w-full rounded-2xl shadow-sm bg-neutral-200 dark:bg-neutral-800 overflow-hidden relative border border-black/5 dark:border-white/5"
+            >
+                <CoverImage
+                    src={album.cover}
+                    className="absolute inset-0 w-full h-full"
+                    iconClassName="text-6xl opacity-50"
+                />
+                <button
+                    type="button"
+                    aria-label={`前往专辑 ${album.name}`}
+                    className="absolute inset-0 focus-visible:outline-primary focus-visible:outline-offset-[-3px]"
+                    onClick={() => openAlbum(album)}
+                />
+                <div className="absolute inset-0 pointer-events-none bg-black/20 opacity-0 group-hover/cover:opacity-100 group-focus-within/cover:opacity-100 transition-opacity" />
+                <div className="opacity-0 group-hover/cover:opacity-100 group-focus-within/cover:opacity-100 transition-opacity">
+                    <CardPlayButton variant="cover" onClick={() => playAlbum(album)} />
+                    <MusicContextMenu
+                        className="absolute bottom-3 right-3"
+                        variant="cover"
+                        tooltipText="更多"
+                        type="album"
+                        hideSelect
+                        onPlay={() => playAlbum(album)}
+                        onShowAlbum={() => openAlbum(album)}
+                    />
+                </div>
+            </SharedCover>
+            <button
+                type="button"
+                onClick={() => openAlbum(album)}
+                className="search-album-card-name"
+            >
+                {album.name}
+            </button>
+            <span className="search-secondary">{album.artist}</span>
+        </article>
+    );
+
+    const renderTopCard = (result: TopSearchResult) => {
+        const title = result.kind === 'song' ? result.item.title : result.item.name;
+        const open = () => {
+            if (result.kind === 'song') {
+                const idx = matchingSongs.findIndex((s) => s.path === result.item.path);
+                playMatchedSong(idx >= 0 ? idx : 0);
+            } else if (result.kind === 'artist') {
+                openArtist(result.item);
+            } else {
+                openAlbum(result.item);
+            }
+        };
+
+        return (
+            <article
+                key={
+                    result.kind === 'song'
+                        ? `song:${result.item.path}`
+                        : result.kind === 'artist'
+                          ? `artist:${result.item.name}`
+                          : `album:${result.item.name}:${result.item.artist}`
+                }
+                data-music-context-target
+                className="search-top-card"
+            >
+                <div className="search-top-artwork">
+                    {result.kind === 'artist' ? (
+                        <SharedCover className="search-portrait">
+                            <CoverImage
+                                src={result.item.cover}
+                                className="absolute inset-0 size-full"
+                            />
+                            <button
+                                type="button"
+                                aria-label={`前往艺人 ${result.item.name}`}
+                                onClick={open}
+                                className="absolute inset-0 rounded-full"
+                            />
+                        </SharedCover>
+                    ) : result.kind === 'album' ? (
+                        <SharedCover className="group/cover relative size-full rounded-md overflow-hidden bg-surface-container-high">
+                            <CoverImage
+                                src={result.item.cover}
+                                className="absolute inset-0 size-full"
+                            />
+                            <button
+                                type="button"
+                                aria-label={`前往专辑 ${result.item.name}`}
+                                onClick={open}
+                                className="absolute inset-0"
+                            />
+                            <div className="opacity-0 group-hover/cover:opacity-100 transition-opacity">
+                                <CardPlayButton
+                                    variant="cover"
+                                    className="bottom-1/2! left-1/2! -translate-x-1/2 translate-y-1/2"
+                                    onClick={() => playAlbum(result.item)}
                                 />
                             </div>
-                        </section>
+                        </SharedCover>
+                    ) : (
+                        <SongCoverOverlay
+                            song={result.item}
+                            className="size-full rounded-md"
+                            onPlay={open}
+                        />
                     )}
+                </div>
+                <div className="min-w-0">
+                    <button type="button" className="search-top-title" onClick={open}>
+                        {title}
+                    </button>
+                    <p className="search-top-subtitle">
+                        {result.kind === 'artist'
+                            ? '艺人'
+                            : result.kind === 'album'
+                              ? `专辑 · ${result.item.artist}`
+                              : `歌曲 · ${result.item.artist}`}
+                    </p>
+                </div>
+                {result.kind === 'song' ? (
+                    <SmartMusicContextMenu
+                        className="search-top-menu"
+                        items={result.item}
+                        context="other"
+                        hideSelect
+                        variant="clean"
+                        buttonClassName="w-8 h-8 [&_svg]:size-4 text-on-surface-variant! hover:text-primary! hover:opacity-100!"
+                        onPlay={open}
+                        tooltipText="更多操作"
+                    />
+                ) : (
+                    <MusicContextMenu
+                        className="search-top-menu"
+                        type={result.kind}
+                        hideSelect
+                        variant="clean"
+                        buttonClassName="w-8 h-8 [&_svg]:size-4 text-on-surface-variant! hover:text-primary! hover:opacity-100!"
+                        onPlay={
+                            result.kind === 'artist'
+                                ? () => playArtist(result.item)
+                                : () => playAlbum(result.item)
+                        }
+                        onShowArtist={result.kind === 'artist' ? open : undefined}
+                        onShowAlbum={result.kind === 'album' ? open : undefined}
+                        tooltipText="更多操作"
+                    />
+                )}
+            </article>
+        );
+    };
 
-                    {/* Videos Section */}
-                    {videoResults.length > 0 && (
-                        <section>
-                            <h2 className="text-xl font-bold mb-2 text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-                                视频
-                                <span className="text-sm font-normal text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full">
-                                    {videoResults.length}
-                                </span>
-                            </h2>
-                            <VirtualizedGrid
-                                data={videoResults}
-                                itemKey={(_index, video) => video.id}
-                                listClassName="grid content-grid-video gap-4"
-                                listStyle={getSparseGridStyle(videoResults.length, 'video')}
-                                itemContent={(_index, video) => (
+    const renderVideoCard = (video: VideoMetadata, index: number) => (
+        <article
+            key={video.path}
+            onClick={() => playVideo(video, index)}
+            className="group cursor-pointer flex flex-col gap-2 min-w-0"
+        >
+            <div
+                data-shelf-cover
+                className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface-container-high border border-black/5 dark:border-white/5"
+            >
+                <CoverImage
+                    src={video.thumbnail_path}
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+                <div className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+                    {formatTime(video.duration)}
+                </div>
+            </div>
+            <div className="min-w-0">
+                <p className="truncate text-[14px] font-medium text-on-surface group-hover:text-primary transition-colors">
+                    {video.title}
+                </p>
+            </div>
+        </article>
+    );
+
+    return (
+        <PageContainer hideHeader className="text-on-surface">
+            <div className="pb-20">
+                {/* 顶部栏：搜索后固定在顶部 */}
+                {activeQuery ? (
+                    <div className="sticky top-0 z-30 -mx-4 mb-6 flex h-14 items-center justify-center px-4 sm:-mx-8 sm:px-8">
+                        {renderSearchForm(true)}
+                    </div>
+                ) : (
+                    <div className="flex flex-col items-center justify-center pt-16 pb-10">
+                        <h1 className="mb-6 text-2xl font-bold tracking-tight text-on-surface">搜索</h1>
+                        {renderSearchForm(false)}
+                    </div>
+                )}
+
+                {activeQuery && (
+                    <div className="search-detail search-results">
+                        <div className="search-sections">
+                            {loading && (
+                                <p role="status" className="search-status">
+                                    正在搜索…
+                                </p>
+                            )}
+                            {error && (
+                                <p role="alert" className="search-status">
+                                    {error}
+                                </p>
+                            )}
+                            {!loading && !error && !hasResults && (
+                                <p className="search-status">没有找到与 “{activeQuery}” 匹配的结果</p>
+                            )}
+
+                            {!loading && !error && hasResults && (
+                                <div className="relative">
                                     <div
-                                        key={video.id}
-                                        onClick={() => { void handlePlayVideo(video).catch(console.error); }}
-                                        className="group relative flex flex-col gap-2 p-2 rounded-xl transition-all cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 base-theme:hover:bg-surface-variant/30"
+                                        className="search-sections"
+                                        inert={section !== 'all'}
+                                        aria-hidden={section !== 'all'}
                                     >
-                                        <div className="aspect-video bg-surface-container-highest rounded-lg overflow-hidden shadow-sm group-hover:shadow-md transition-all relative">
-                                            <CoverImage
-                                                song={{
-                                                    id: video.id,
-                                                    title: video.title,
-                                                    artist: "视频",
-                                                    album: video.folder_id ? "文件夹" : "未知",
-                                                    duration: video.duration,
-                                                    path: video.path,
-                                                    cover_path: video.thumbnail_path,
-                                                }}
-                                                src={video.thumbnail_path}
-                                                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                                            />
-                                            {video.duration > 0 && (
-                                                <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-black/60 backdrop-blur-sm rounded text-[10px] text-white font-medium z-10">
-                                                    {formatTime(video.duration)}
+                                        {topResults.length > 0 && (
+                                            <section>
+                                                {heading('top', topResults.length > 6)}
+                                                <div className="search-top-grid">
+                                                    {topResults.slice(0, 6).map(renderTopCard)}
                                                 </div>
-                                            )}
-                                        </div>
-                                        <div className="flex flex-col gap-0.5 px-1 text-center">
-                                            <CustomTooltip text={video.title} onlyWhenOverflow className="block min-w-0">
-                                                <h3 className="font-medium truncate text-sm">{video.title}</h3>
-                                            </CustomTooltip>
-                                            <p className="text-xs opacity-60 truncate">
-                                                {formatTime(video.duration)}
-                                            </p>
-                                        </div>
+                                            </section>
+                                        )}
+
+                                        {matchingArtists.length > 0 && (
+                                            <section>
+                                                {heading('artists', matchingArtists.length > 10)}
+                                                <HorizontalShelf
+                                                    label="艺人"
+                                                    className="search-artist-shelf"
+                                                    alignToCover
+                                                >
+                                                    {matchingArtists.slice(0, 25).map(renderArtistCard)}
+                                                </HorizontalShelf>
+                                            </section>
+                                        )}
+
+                                        {matchingAlbums.length > 0 && (
+                                            <section>
+                                                {heading('albums', matchingAlbums.length > 10)}
+                                                <HorizontalShelf
+                                                    label="专辑"
+                                                    className="search-album-shelf"
+                                                    alignToCover
+                                                >
+                                                    {matchingAlbums.slice(0, 20).map(renderAlbumCard)}
+                                                </HorizontalShelf>
+                                            </section>
+                                        )}
+
+                                        {matchingSongs.length > 0 && (
+                                            <section>
+                                                {heading('songs', matchingSongs.length > 24)}
+                                                <HorizontalShelf label="歌曲" className="search-song-shelf">
+                                                    {songColumns.map((column, colIndex) => (
+                                                        <div className="search-top-column" key={colIndex}>
+                                                            {column.map((song, rowIndex) => {
+                                                                const index = colIndex * 3 + rowIndex;
+                                                                return (
+                                                                    <div
+                                                                        data-music-context-target
+                                                                        className="search-top-song group"
+                                                                        key={`${song.path}:${index}`}
+                                                                        onClick={() => playMatchedSong(index)}
+                                                                    >
+                                                                        <SongCoverOverlay
+                                                                            song={song}
+                                                                            className="search-top-cover rounded-md"
+                                                                            onPlay={() => playMatchedSong(index)}
+                                                                        />
+                                                                        <div className="search-top-song-text">
+                                                                            <button
+                                                                                type="button"
+                                                                                className="search-track-title"
+                                                                            >
+                                                                                {song.title}
+                                                                            </button>
+                                                                            <span className="search-top-album">
+                                                                                {song.artist}
+                                                                            </span>
+                                                                        </div>
+                                                                        <SmartMusicContextMenu
+                                                                            items={song}
+                                                                            context="other"
+                                                                            hideSelect
+                                                                            onPlay={() => playMatchedSong(index)}
+                                                                            variant="clean"
+                                                                            buttonClassName="w-8 h-8 [&_svg]:size-4 text-on-surface-variant! hover:text-primary! hover:opacity-100!"
+                                                                            tooltipText="更多操作"
+                                                                        />
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    ))}
+                                                </HorizontalShelf>
+                                            </section>
+                                        )}
+
+                                        {videoResults.length > 0 && (
+                                            <section>
+                                                {heading('videos', videoResults.length > 8)}
+                                                <HorizontalShelf
+                                                    label="视频"
+                                                    className="search-video-shelf"
+                                                    alignToCover
+                                                >
+                                                    {videoResults.slice(0, 16).map(renderVideoCard)}
+                                                </HorizontalShelf>
+                                            </section>
+                                        )}
                                     </div>
-                                )}
-                            />
-                        </section>
-                    )}
-                </div>
-            ) : (
-                <div className="flex flex-col h-full items-center justify-center text-neutral-400 pb-20">
-                    <MdSearch className="text-6xl mb-4 opacity-20" />
-                    <p className="text-lg font-medium">没有找到相关结果</p>
-                    <p className="text-sm opacity-60 mt-1">尝试搜索歌曲、艺人、专辑或视频名称</p>
-                </div>
-            )}
+
+                                    <AnimatePresence initial={false}>
+                                        {section !== 'all' && (
+                                            <motion.div
+                                                key={section}
+                                                {...detailMotion}
+                                                transition={reducedMotion ? { duration: 0 } : detailMotion.transition}
+                                                className="absolute inset-0 z-20 min-h-full bg-surface dark:bg-surface-container-low base-theme:bg-background"
+                                            >
+                                                <section>
+                                                    <h2>{sectionNames[section]}</h2>
+                                                    {section === 'top' && (
+                                                        <div className="search-top-grid">
+                                                            {topResults.slice(0, 24).map(renderTopCard)}
+                                                        </div>
+                                                    )}
+                                                    {section === 'artists' && (
+                                                        <div className="search-artist-grid">
+                                                            {matchingArtists.map(renderArtistCard)}
+                                                        </div>
+                                                    )}
+                                                    {section === 'albums' && (
+                                                        <div className="search-album-grid">
+                                                            {matchingAlbums.map(renderAlbumCard)}
+                                                        </div>
+                                                    )}
+                                                    {section === 'songs' && (
+                                                        <SongListView
+                                                            songs={matchingSongs}
+                                                            context="other"
+                                                            onPlay={(song, index, options) => {
+                                                                void playSong({
+                                                                    song,
+                                                                    index,
+                                                                    options,
+                                                                    playlist: matchingSongs,
+                                                                    context: {
+                                                                        type: 'search',
+                                                                        name: `搜索: ${activeQuery}`,
+                                                                    },
+                                                                });
+                                                            }}
+                                                        />
+                                                    )}
+                                                    {section === 'videos' && (
+                                                        <div className="search-video-grid">
+                                                            {videoResults.map(renderVideoCard)}
+                                                        </div>
+                                                    )}
+                                                </section>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
         </PageContainer>
     );
 }

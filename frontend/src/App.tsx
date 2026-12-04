@@ -164,10 +164,6 @@ function App() {
     if (isFullScreen) void closeFullScreenPlayer();
   };
 
-  const handleSearch = (query: string) => {
-    handleNavigate('search', query);
-  };
-
   const handleBack = () => {
     storeGoBack(() => {
       // Priority 1: Selection Mode
@@ -263,7 +259,6 @@ function App() {
               }}
               canGoBack={mainHistory.length > 0 || hasOverlay || activePlaylistDetail !== null || isFullScreen}
               onBack={handleBack}
-              onSearch={handleSearch}
               isOverlay={isSidebarOverlay}
               onRequestClose={() => setSidebarCollapsed(true)}
             />
