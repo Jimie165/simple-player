@@ -19,10 +19,6 @@ export function ContentSurface({ children, hidePageBackground }: {
                 className={clsx('pointer-events-none absolute inset-0 overflow-hidden', hidePageBackground && 'invisible')}
             />
             <BackgroundTarget.Provider value={target}>{children}</BackgroundTarget.Provider>
-            {/* Paint the corner without rounding the clipping ancestor of backdrop filters. */}
-            <svg aria-hidden className="content-surface-corner pointer-events-none absolute left-0 top-0 z-90 size-4" viewBox="0 0 16 16">
-                <path d="M0 0H16A16 16 0 0 0 0 16Z" />
-            </svg>
         </div>
     );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { startTransition, useEffect, useId, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import clsx from 'clsx';
@@ -94,6 +94,7 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
 
     const [inputQuery, setInputQuery] = useState(initialQuery);
     const [activeQuery, setActiveQuery] = useState(initialQuery.trim());
+    const [resultsReady, setResultsReady] = useState(Boolean(initialQuery.trim()));
     const [results, setResults] = useState<SongMetadata[]>([]);
     const [videoResults, setVideoResults] = useState<VideoMetadata[]>([]);
     const [completedQuery, setCompletedQuery] = useState<string | null>(null);
@@ -139,17 +140,19 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                 ]);
 
                 if (!isCancelled) {
-                    setResults(songs);
-                    setVideoResults(videos);
+                    startTransition(() => {
+                        setResults(songs);
+                        setVideoResults(videos);
+                        setCompletedQuery(activeQuery);
+                    });
                 }
             } catch (err) {
                 if (!isCancelled) {
                     console.error('Search failed:', err);
-                    setError('搜索失败，请稍后重试');
-                }
-            } finally {
-                if (!isCancelled) {
-                    setCompletedQuery(activeQuery);
+                    startTransition(() => {
+                        setError('搜索失败，请稍后重试');
+                        setCompletedQuery(activeQuery);
+                    });
                 }
             }
         };
@@ -212,10 +215,19 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
         [activeQuery, matchingArtists, matchingAlbums, matchingSongs],
     );
 
+    useEffect(() => {
+        if (!activeQuery || resultsReady) return;
+        const timer = window.setTimeout(() => setResultsReady(true), reducedMotion ? 0 : 280);
+        return () => window.clearTimeout(timer);
+    }, [activeQuery, resultsReady, reducedMotion]);
+
     const submitSearch = (event: FormEvent) => {
         event.preventDefault();
         const trimmed = inputQuery.trim();
         if (!trimmed) return;
+        if (!activeQuery && !reducedMotion) {
+            setResultsReady(false);
+        }
         setActiveQuery(trimmed);
         navigate('search', 'all', trimmed);
     };
@@ -223,6 +235,7 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
     const clearSearch = () => {
         setInputQuery('');
         setActiveQuery('');
+        setResultsReady(false);
         navigate('search', 'all', '');
     };
 
@@ -297,13 +310,15 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
         <motion.form
             layoutId={`${searchId}-search`}
             transition={searchTransition}
+            onLayoutAnimationComplete={() => {
+                if (pinned && !resultsReady) setResultsReady(true);
+            }}
             onSubmit={submitSearch}
-            style={{ borderRadius: pinned ? 16 : 12 }}
+            data-tauri-drag-region="false"
+            style={{ borderRadius: pinned ? 19 : 14 }}
             className={clsx(
-                'flex w-full items-center overflow-hidden focus-within:ring-2 focus-within:ring-primary/30',
-                pinned
-                    ? 'h-9 max-w-md border border-on-surface/6 bg-on-surface/6 px-3 backdrop-blur-xl'
-                    : 'mx-auto max-w-2xl bg-on-surface/5 px-4 py-3',
+                'flex w-full items-center overflow-hidden border border-black/8 dark:border-white/10 bg-surface-container-lowest dark:bg-surface-container-high transition-shadow focus-within:ring-[3px] focus-within:ring-primary/35 focus-within:border-primary/40',
+                pinned ? 'h-9.5 max-w-156.5 px-3.5' : 'mx-auto max-w-2xl px-4 py-3',
             )}
         >
             <motion.div
@@ -313,7 +328,7 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
             >
                 <MdSearch
                     aria-hidden="true"
-                    className={clsx('shrink-0 text-on-surface-variant', pinned ? 'text-base' : 'text-xl')}
+                    className={clsx('shrink-0 text-on-surface-variant', pinned ? 'text-[18px]' : 'text-xl')}
                 />
                 <input
                     autoFocus={!pinned}
@@ -323,8 +338,8 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                     placeholder="搜索歌曲、艺人、专辑或视频"
                     maxLength={150}
                     className={clsx(
-                        'min-w-0 flex-1 bg-transparent text-on-surface outline-none placeholder:text-on-surface-variant/60',
-                        pinned ? 'text-[13px]' : 'text-base',
+                        'min-w-0 flex-1 bg-transparent text-on-surface outline-none placeholder:text-on-surface-variant/65',
+                        pinned ? 'text-[13.5px] leading-4' : 'text-base',
                     )}
                 />
                 {inputQuery && (
@@ -332,21 +347,11 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                         type="button"
                         aria-label="清空搜索"
                         onClick={clearSearch}
-                        className="shrink-0 text-on-surface-variant hover:text-on-surface"
+                        className="grid size-5 shrink-0 place-items-center rounded-full bg-on-surface/15 text-[13px] text-on-surface hover:bg-on-surface/25 transition-colors"
                     >
                         <MdClose />
                     </button>
                 )}
-                <button
-                    type="submit"
-                    disabled={!inputQuery.trim()}
-                    className={clsx(
-                        'shrink-0 font-medium text-primary disabled:opacity-30',
-                        pinned ? 'text-[13px]' : 'text-sm',
-                    )}
-                >
-                    搜索
-                </button>
             </motion.div>
         </motion.form>
     );
@@ -419,7 +424,7 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                     onClick={() => openAlbum(album)}
                 />
                 <div className="absolute inset-0 pointer-events-none bg-black/20 opacity-0 group-hover/cover:opacity-100 group-focus-within/cover:opacity-100 transition-opacity" />
-                <div className="opacity-0 group-hover/cover:opacity-100 group-focus-within/cover:opacity-100 transition-opacity">
+                <div className="pointer-events-none opacity-0 group-hover/cover:pointer-events-auto group-hover/cover:opacity-100 group-focus-within/cover:pointer-events-auto group-focus-within/cover:opacity-100 transition-opacity">
                     <CardPlayButton variant="cover" onClick={() => playAlbum(album)} />
                     <MusicContextMenu
                         className="absolute bottom-3 right-3"
@@ -583,10 +588,23 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
     return (
         <PageContainer hideHeader className="text-on-surface">
             <div className="pb-20">
-                {/* 顶部栏：搜索后固定在顶部 */}
+                {/* 搜索前居中，搜索后平滑过渡至顶部整行悬浮毛玻璃栏 */}
                 {activeQuery ? (
-                    <div className="sticky top-0 z-30 -mx-4 mb-6 flex h-14 items-center justify-center px-4 sm:-mx-8 sm:px-8">
-                        {renderSearchForm(true)}
+                    <div className="sticky top-8 z-30 -mx-8 mb-4 px-8 py-2.5 flex items-center justify-center">
+                        <div
+                            aria-hidden="true"
+                            style={{
+                                backgroundColor: 'var(--content-glass-background)',
+                                backdropFilter: 'saturate(220%) blur(16px)',
+                                WebkitBackdropFilter: 'saturate(220%) blur(16px)',
+                                maskImage: 'linear-gradient(to bottom, black 72%, transparent 100%)',
+                                WebkitMaskImage: 'linear-gradient(to bottom, black 72%, transparent 100%)',
+                            }}
+                            className="pointer-events-none absolute -top-8 inset-x-0 -bottom-3 -z-10"
+                        />
+                        <div className="flex w-full justify-center">
+                            {renderSearchForm(true)}
+                        </div>
                     </div>
                 ) : (
                     <div className="flex flex-col items-center justify-center pt-16 pb-10">
@@ -595,8 +613,13 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                     </div>
                 )}
 
-                {activeQuery && (
-                    <div className="search-detail search-results">
+                {activeQuery && resultsReady && (
+                    <motion.div
+                        initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+                        className="search-detail search-results"
+                    >
                         <div className="search-sections">
                             {loading && (
                                 <p role="status" className="search-status">
@@ -772,7 +795,7 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                                 </div>
                             )}
                         </div>
-                    </div>
+                    </motion.div>
                 )}
             </div>
         </PageContainer>

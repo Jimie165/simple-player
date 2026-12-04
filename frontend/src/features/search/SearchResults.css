@@ -9,7 +9,12 @@
 .search-detail :is(button, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .search-detail button:disabled { opacity: .4; cursor: default; }
 
-.search-results { overflow-x: clip; padding: 0 34px; margin-inline: -34px; width: calc(100% + 68px); }
+.search-results {
+    overflow-x: clip;
+    padding: 0 calc(34px + var(--queue-inset, 0px)) 0 calc(34px + var(--navigation-inset, 0px));
+    margin-inline: calc(-34px - var(--navigation-inset, 0px)) calc(-34px - var(--queue-inset, 0px));
+    width: calc(100% + 68px + var(--navigation-inset, 0px) + var(--queue-inset, 0px));
+}
 .search-sections { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
 .search-sections > section { min-width: 0; }
 .search-sections h2 { margin-bottom: 16px; font-size: 18px; line-height: 24px; font-weight: 700; }

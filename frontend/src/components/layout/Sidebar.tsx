@@ -108,36 +108,30 @@ export default function Sidebar({
         }
     };
 
-    // Determine the width of the layout placeholder
-    // In Overlay mode, it always stays at collapsed width (64px) to not push content
-    // In Normal mode, it expands/collapses with the sidebar
-    const layoutWidth = isOverlay ? "w-16" : (collapsed ? "w-16" : "w-56");
+    const visualWidth = collapsed ? "w-16" : "w-56";
 
     return (
-        // 1. Layout Placeholder (participates in Flex flow)
+        // 1. Floating Frosted Sidebar (flush with left edge, lets horizontal shelves scroll underneath)
         <div
             className={clsx(
-                "relative shrink-0 h-full",
+                "absolute left-0 top-0 bottom-0 shrink-0 h-full",
                 isOverlay && !collapsed ? 'z-97' : 'z-80',
-                "transition-[width] duration-300 cubic-bezier(0.2, 0.0, 0.0, 1.0)",
-                layoutWidth
+                "transition-[width] duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
+                visualWidth
             )}
         >
             {/* 2. Visual Sidebar Container */}
             <div
+                style={{
+                    backgroundColor: 'var(--content-glass-background)',
+                    backdropFilter: 'saturate(220%) blur(16px)',
+                    WebkitBackdropFilter: 'saturate(220%) blur(16px)',
+                    borderRight: '1px solid var(--content-glass-edge)',
+                }}
                 className={clsx(
-                    "relative flex flex-col h-full overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
+                    "relative flex flex-col h-full w-full overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
                     "py-2",
-
-                    // 核心修复：Overlay 模式下保持定位一致，只改变宽度和样式
-                    isOverlay ? [
-                        "absolute left-0 top-0 bottom-0 z-50 rounded-r-2xl",
-                        collapsed
-                            ? "w-16 bg-transparent backdrop-blur-0"
-                            : "w-56 bg-surface-container/80 dark:bg-surface-container-low/72 backdrop-blur-xl shadow-2xl"
-                    ] : [
-                        "relative w-full"
-                    ]
+                    isOverlay && !collapsed && "shadow-2xl"
                 )}
             >
                 <div

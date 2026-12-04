@@ -1,5 +1,6 @@
 import { pageMotion } from '@/utils/viewTransition';
 import { Activity, useState, useEffect, useRef } from 'react';
+import type { CSSProperties } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useAudioOutputStore } from '@/store/useAudioOutputStore';
@@ -187,11 +188,12 @@ function App() {
   const mainContent = (
     <div
       data-main-content-query
+      style={{ '--navigation-inset': `${sidebarOffset}px`, '--queue-inset': `${queueOffset}px` } as CSSProperties}
       className="main-content-query flex flex-1 flex-col min-w-0 overflow-hidden relative z-0"
     >
       <div
         data-tauri-drag-region
-        className="absolute top-0 left-0 right-0 h-12 z-40 bg-transparent"
+        className="absolute top-0 left-0 right-0 h-8 z-40 bg-transparent"
       />
 
       <div className="flex-1 min-h-0 relative z-0 overflow-hidden">
@@ -211,8 +213,8 @@ function App() {
             >
               <ScrollArea className="h-full" topOffset={48} navigationScrollKey={scrollKey}>
                 <div className="relative">
-                  <DetailScrollHeader className="-mb-10" />
-                  <div className="pt-12 min-h-full transition-colors duration-300">
+                  {currentPage === 'settings' && <DetailScrollHeader className="-mb-10" />}
+                  <div className={currentPage === 'settings' ? 'pt-12 min-h-full transition-colors duration-300' : 'pt-8 min-h-full transition-colors duration-300'}>
                     {currentPage === 'settings' ? <Settings /> : <SearchResultsView query={searchQuery} />}
                   </div>
                 </div>
@@ -247,23 +249,23 @@ function App() {
               onClick={() => setSidebarCollapsed(true)}
             />
           )}
-          {/* --- 层级 1: 正常布局 (侧边栏 + 主内容) --- */}
+          {/* --- 层级 1: 正常布局 (悬浮毛玻璃侧边栏 + 全宽主内容) --- */}
           <div className="app-shell-background absolute inset-0 flex">
-            <Sidebar
-              activeId={currentPage}
-              onNavigate={handleNavigate}
-              collapsed={sidebarCollapsed}
-              onToggle={() => {
-                setSidebarCollapsed((prev) => !prev);
-                if (windowWidth - SIDEBAR_EXPANDED_WIDTH < FULL_PLAYER_MIN_WIDTH) setIsQueueOpen(false);
-              }}
-              canGoBack={mainHistory.length > 0 || hasOverlay || activePlaylistDetail !== null || isFullScreen}
-              onBack={handleBack}
-              isOverlay={isSidebarOverlay}
-              onRequestClose={() => setSidebarCollapsed(true)}
-            />
-
             <ContentSurface hidePageBackground={hasOverlay}>
+              <Sidebar
+                activeId={currentPage}
+                onNavigate={handleNavigate}
+                collapsed={sidebarCollapsed}
+                onToggle={() => {
+                  setSidebarCollapsed((prev) => !prev);
+                  if (windowWidth - SIDEBAR_EXPANDED_WIDTH < FULL_PLAYER_MIN_WIDTH) setIsQueueOpen(false);
+                }}
+                canGoBack={mainHistory.length > 0 || hasOverlay || activePlaylistDetail !== null || isFullScreen}
+                onBack={handleBack}
+                isOverlay={isSidebarOverlay}
+                onRequestClose={() => setSidebarCollapsed(true)}
+              />
+
               {/* Reuse mainContent variable content inline or wrapper */}
               {mainContent}
 
@@ -272,11 +274,11 @@ function App() {
                   <motion.aside
                     id="content-play-queue"
                     aria-label="播放队列"
-                    initial={{ width: 0 }}
-                    animate={{ width: CONTENT_QUEUE_WIDTH }}
-                    exit={{ width: 0 }}
+                    initial={{ x: CONTENT_QUEUE_WIDTH + 24 }}
+                    animate={{ x: 0 }}
+                    exit={{ x: CONTENT_QUEUE_WIDTH + 24 }}
                     transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }}
-                    className="content-queue-shell relative z-30 shrink-0 min-h-0"
+                    className="content-queue-shell absolute right-0 inset-y-0 z-80 isolate w-75 min-h-0 overflow-hidden"
                   >
                     <div className="relative h-full w-full overflow-hidden">
                       <div className="absolute inset-y-0 left-0 flex flex-col w-75 pt-12">

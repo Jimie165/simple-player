@@ -9,17 +9,36 @@ interface HorizontalShelfProps {
     alignToCover?: boolean;
 }
 
+const ARROW_EDGE = 6;
+
 export default function HorizontalShelf({ label, children, className = '', alignToCover = false }: HorizontalShelfProps) {
     const viewport = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState({ previous: false, next: false });
     const update = useCallback(() => {
         const element = viewport.current;
-        if (!element) return;
+        const shelf = element?.parentElement;
+        if (!element || !shelf) return;
         const previous = element.scrollLeft > 2;
         const next = element.scrollLeft + element.clientWidth < element.scrollWidth - 2;
+        const style = getComputedStyle(shelf);
+        const sidebarInset = parseFloat(style.getPropertyValue('--navigation-inset')) || 0;
+        const queueInset = parseFloat(style.getPropertyValue('--queue-inset')) || 0;
+        const { left, right } = shelf.getBoundingClientRect();
+        const scrollViewport = shelf.closest<HTMLElement>('[data-scroll-viewport]');
+        const viewportRight = scrollViewport?.getBoundingClientRect().right ?? right;
+        shelf.style.setProperty('--shelf-arrow-start', `${sidebarInset + ARROW_EDGE - left}px`);
+        shelf.style.setProperty('--shelf-arrow-end', `${viewportRight - (window.innerWidth - queueInset - ARROW_EDGE)}px`);
+        const obscuredLeft = sidebarInset + 16;
+        const obscuredRight = window.innerWidth - queueInset - 16;
+        for (const child of element.children) {
+            const rect = child.getBoundingClientRect();
+            const obscured = rect.right <= obscuredLeft || rect.left >= obscuredRight;
+            if (obscured) child.setAttribute('data-shelf-obscured', '');
+            else child.removeAttribute('data-shelf-obscured');
+        }
         if (alignToCover) {
             const cover = element.querySelector<HTMLElement>('[data-shelf-cover]');
-            if (cover) element.parentElement?.style.setProperty('--shelf-arrow-top', `${cover.getBoundingClientRect().top - element.getBoundingClientRect().top + cover.offsetHeight / 2}px`);
+            if (cover) shelf.style.setProperty('--shelf-arrow-top', `${cover.getBoundingClientRect().top - element.getBoundingClientRect().top + cover.offsetHeight / 2}px`);
         }
         setEdges(current => current.previous === previous && current.next === next ? current : { previous, next });
     }, [alignToCover]);
@@ -30,6 +49,7 @@ export default function HorizontalShelf({ label, children, className = '', align
         update();
         const observer = new ResizeObserver(update);
         observer.observe(element);
+        if (element.parentElement?.parentElement) observer.observe(element.parentElement.parentElement);
         for (const child of element.children) observer.observe(child);
         return () => observer.disconnect();
     }, [children, update]);
@@ -37,7 +57,12 @@ export default function HorizontalShelf({ label, children, className = '', align
     const move = (direction: number) => {
         const element = viewport.current;
         if (!element) return;
-        element.scrollBy({ left: direction * element.clientWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        const style = getComputedStyle(element);
+        const contentWidth = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        element.scrollBy({
+            left: direction * Math.max(200, contentWidth),
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        });
     };
 
     return <div className={`horizontal-shelf ${className}`}>

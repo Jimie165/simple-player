@@ -90,7 +90,7 @@ export function PlaylistDetailOverlay({ isVisible }: { isVisible: boolean }) {
                 >
                     <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-6 z-100 bg-transparent" />
                     <ScrollArea className="h-full" topOffset={48} navigationScrollKey={detail.scrollKey} navigationActive={isVisible}>
-                        <div className="min-h-full">
+                        <div className="min-h-full pl-(--navigation-inset,0px) pr-(--queue-inset,0px) transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]">
                             <PlaylistDetail
                                 id={detail.id}
                                 name={detail.name}

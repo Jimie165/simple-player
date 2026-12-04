@@ -147,6 +147,7 @@ function GlobalDetailStack() {
                     >
                         <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-6 z-100 bg-transparent" />
                         <ScrollArea className="h-full" topOffset={48} navigationScrollKey={activeView.scrollKey} navigationActive={isTopOverlay}>
+                            <div className="min-h-full pl-(--navigation-inset,0px) pr-(--queue-inset,0px) transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]">
                             <ErrorBoundary>
                                 {(() => {
                                     switch (activeView.type) {
@@ -177,6 +178,7 @@ function GlobalDetailStack() {
                                     }
                                 })()}
                             </ErrorBoundary>
+                            </div>
                         </ScrollArea>
                     </ArtworkThemeLayer>
                 );
