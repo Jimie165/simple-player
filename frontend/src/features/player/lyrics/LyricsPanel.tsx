@@ -1,6 +1,6 @@
+import { narrowPanelControlsFadeStops, narrowPanelFadeStops } from '@/features/player/now-playing/shared/panelMask';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LyricsScrollbar from '@/features/player/scrollbar/LyricsScrollbar';
-import clsx from 'clsx';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { selectPlaybackAdvancing } from '@/features/player/runtime/selectPlaybackAdvancing';
@@ -10,6 +10,7 @@ import {
     interludeNextLineFocusLeadMs,
     manualResumeFollowDelayMs,
     sideLyricsFocusAlpha,
+    timedSideLyricsMaskStyle,
     topInsetPx,
 } from '@/features/player/lyrics/constants';
 import InterludeItem from '@/features/player/lyrics/InterludeItem';
@@ -26,20 +27,6 @@ import { PerformanceLyricsScroll } from '@/features/player/lyrics/performanceLyr
 import type { DisplayItem, LyricsPanelProps } from '@/features/player/lyrics/types';
 import { usePrecisePlaybackTime } from '@/features/player/lyrics/usePrecisePlaybackTime';
 
-const sideScrollMaskStyle = {
-    maskImage:
-        'linear-gradient(to bottom, transparent 0px, black 3.5rem, black calc(100% - 40px), transparent 100%)',
-    WebkitMaskImage:
-        'linear-gradient(to bottom, transparent 0px, black 3.5rem, black calc(100% - 40px), transparent 100%)',
-};
-
-const narrowScrollMaskStyle = {
-    maskImage:
-        'linear-gradient(to bottom, transparent 0px, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), black calc(100% - 40px), transparent 100%)',
-    WebkitMaskImage:
-        'linear-gradient(to bottom, transparent 0px, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), black calc(100% - 40px), transparent 100%)',
-};
-
 const NARROW_LYRICS_FOCUS_ALPHA = 0.15;
 const NARROW_LYRICS_END_STOP_OFFSET = 56;
 
@@ -53,9 +40,8 @@ export default function LyricsPanel({
     variant,
     narrowControlsVisible = true,
 }: LyricsPanelProps) {
-    const narrowMaskImage = narrowControlsVisible
-        ? 'linear-gradient(to bottom, transparent 0px, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), black calc(100% - 18rem), transparent calc(100% - 14.5rem))'
-        : narrowScrollMaskStyle.maskImage;
+    const narrowFadeStops = narrowControlsVisible ? narrowPanelControlsFadeStops : narrowPanelFadeStops;
+    const narrowMaskImage = `linear-gradient(to bottom, transparent, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), ${narrowFadeStops})`;
     const isPlaying = usePlayerStore(selectPlaybackAdvancing);
     const lines = useMemo(() => lyricsDocument?.lines ?? [], [lyricsDocument]);
     const hasTimestamps = (lyricsDocument?.timing_mode ?? 'none') !== 'none';
@@ -486,17 +472,12 @@ export default function LyricsPanel({
         <div className="relative h-full w-full rounded-[22px] overflow-hidden">
             <div
                 ref={scrollAreaRef}
-                className={clsx(
-                    'relative z-10 mt-0',
-                    variant === 'narrow'
-                        ? 'h-full mb-0'
-                        : 'h-[calc(100%-3.5rem)] mb-6'
-                )}
+                className="relative z-10 h-full"
                 style={variant === 'narrow' ? {
                     maskImage: narrowMaskImage,
                     WebkitMaskImage: narrowMaskImage,
                     clipPath: narrowControlsVisible ? 'inset(0 0 min(14.5rem, 100%) 0)' : 'inset(0)',
-                } : sideScrollMaskStyle}
+                } : timedSideLyricsMaskStyle}
                 onWheel={(event) => handleUserInteraction(event.deltaY > 0 ? 'down' : 'up', Math.abs(event.deltaY))}
                 onTouchStart={(event) => {
                     lastTouchYRef.current = event.touches[0]?.clientY ?? null;
@@ -612,7 +593,7 @@ export default function LyricsPanel({
                 style={variant === 'narrow' ? {
                     bottom: narrowControlsVisible ? '18rem' : '1.5rem',
                     transition: 'bottom 300ms ease-out, opacity 250ms ease',
-                } : { bottom: 56, ...sideScrollMaskStyle }}
+                } : timedSideLyricsMaskStyle}
                 onUserScroll={delta => handleUserInteraction(delta > 0 ? 'down' : 'up', Math.abs(delta))}
             />}
         </div>

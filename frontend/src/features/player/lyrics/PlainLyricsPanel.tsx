@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { LyricsDocument } from '@/types';
 import LyricsScrollbar from '@/features/player/scrollbar/LyricsScrollbar';
+import { narrowPanelControlsFadeStops, narrowPanelFadeStops, sidePanelFadeHeight, sidePanelFadeStops } from '@/features/player/now-playing/shared/panelMask';
 
 interface PlainLyricsPanelProps {
     lyricsDocument: LyricsDocument | null;
@@ -52,9 +53,12 @@ export default function PlainLyricsPanel({ lyricsDocument, status, coverShellRef
 
     const viewportTop = Math.max(0, topInset - 48);
     const contentTop = topInset - viewportTop;
-    const maskImage = variant === 'narrow' && narrowControlsVisible
-        ? 'linear-gradient(to bottom, rgba(0, 0, 0, var(--plain-lyrics-top-alpha, 1)), black 32px, black calc(100% - 18rem), transparent calc(100% - 14.5rem))'
-        : 'linear-gradient(to bottom, rgba(0, 0, 0, var(--plain-lyrics-top-alpha, 1)), black 32px, black calc(100% - clamp(8rem, 20vh, 14rem)), rgba(0, 0, 0, 0.5) calc(100% - clamp(4rem, 10vh, 7rem)), transparent calc(100% - 1rem))';
+    const bottomMask = variant === 'side'
+        ? sidePanelFadeStops
+        : narrowControlsVisible
+            ? narrowPanelControlsFadeStops
+            : narrowPanelFadeStops;
+    const maskImage = `linear-gradient(to bottom, rgba(0, 0, 0, var(--plain-lyrics-top-alpha, 1)), black 32px, ${bottomMask})`;
 
     return (
         <div ref={containerRef} className="relative h-full w-full overflow-hidden">
@@ -75,7 +79,9 @@ export default function PlainLyricsPanel({ lyricsDocument, status, coverShellRef
             >
                 <div className="pb-24" style={{
                     paddingTop: contentTop,
-                    paddingBottom: variant === 'narrow' && narrowControlsVisible ? '18rem' : undefined,
+                    paddingBottom: variant === 'side'
+                        ? `max(6rem, ${sidePanelFadeHeight})`
+                        : narrowControlsVisible ? '18rem' : undefined,
                 }}>
                     {displayLines.map((line, index) => (
                         <div

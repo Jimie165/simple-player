@@ -43,10 +43,10 @@ export default function NowPlayingControlsSection({
     return (
         <div
             ref={controlsRef}
-            className="flex flex-col gap-2 shrink-0 transition-[width] duration-0 ease-linear"
+            className="flex flex-col shrink-0 @container"
             style={{ width: '100%' }}
         >
-            <div className="flex items-center justify-between px-0.5 mt-2">
+            <div className="flex items-center justify-between">
                 <div className="flex flex-col min-w-0 flex-1 pr-[clamp(0.125rem,0.3vmin,0.25rem)]">
                     <OverflowMarquee
                         resetToken={`title-${marqueeResetToken}-${metadata?.path || metadata?.title || 'empty'}`}
@@ -60,7 +60,7 @@ export default function NowPlayingControlsSection({
                     <OverflowMarquee
                         resetToken={`meta-${marqueeResetToken}-${metadata?.path || metadata?.artist || 'empty'}`}
                         behavior="auto-then-hover"
-                        className="mt-1 text-(length:--np-meta-size) font-medium leading-tight text-white opacity-45 mix-blend-plus-lighter"
+                        className="mt-0.5 text-(length:--np-meta-size) font-medium leading-tight text-white opacity-55 mix-blend-plus-lighter"
                         contentClassName="flex w-max items-center gap-1 whitespace-nowrap"
                     >
                         <span
@@ -100,7 +100,7 @@ export default function NowPlayingControlsSection({
                         )}
                     </OverflowMarquee>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 mix-blend-plus-lighter">
+                <div className="flex shrink-0 items-center gap-[calc(var(--np-meta-button-size)*4/7)] mix-blend-plus-lighter [--np-meta-button-size:min(var(--np-action-icon-size),max(1.75rem,8.5cqw))]">
                     <button
                         onClick={() => {
                             if (metadata && typeof metadata.id === 'number') {
@@ -111,7 +111,7 @@ export default function NowPlayingControlsSection({
                         aria-pressed={Boolean(metadata?.is_favorite)}
                         disabled={!metadata || typeof metadata.id !== 'number'}
                         className={clsx(
-                            'size-[max(1.5rem,calc(var(--np-control-base)*0.075))] shrink-0 rounded-full flex items-center justify-center text-white',
+                            'size-(--np-meta-button-size) shrink-0 rounded-full flex items-center justify-center text-white',
                             metadata && typeof metadata.id === 'number'
                                 ? 'group/favorite cursor-pointer'
                                 : 'opacity-30 cursor-default'
@@ -123,12 +123,12 @@ export default function NowPlayingControlsSection({
                     <PlayerMenuWrapper
                         metadata={metadata}
                         onClose={onClose}
-                        sizeClassName="size-[max(1.5rem,calc(var(--np-control-base)*0.075))]"
+                        sizeClassName="size-(--np-meta-button-size)"
                     />
                 </div>
             </div>
 
-            <div className="mt-2 mix-blend-plus-lighter">
+            <div className="mt-[clamp(0.875rem,2.1vh,1.375rem)]">
                 <NowPlayingProgress
                     metadata={metadata}
                     onChange={handleSeekChange}
@@ -138,46 +138,45 @@ export default function NowPlayingControlsSection({
                 />
             </div>
 
-            <div className="flex items-center justify-between mt-[2%] w-full">
+            <div className="grid w-full grid-cols-[16%_19.6%_28.8%_19.6%_16%] items-center justify-items-center [--np-transport-icon-size:min(var(--np-icon-size),10cqw)] mt-[clamp(0.75rem,1.85vh,1.5rem)]">
                 <button
                     onClick={toggleShuffle}
                     className={clsx(
-                        'size-[calc(var(--np-control-base)*0.12)] shrink-0 flex items-center justify-center rounded-lg transition-opacity text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
+                        'size-[calc(var(--np-transport-icon-size)*1.5)] shrink-0 flex items-center justify-start justify-self-start rounded-lg transition-opacity text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
                     )}
                 >
                     <NowPlayingToggleIcon selected={isShuffling} icon="shuffle" />
                 </button>
 
-                <button onClick={playPrev} className="size-[calc(var(--np-control-base)*0.135)] shrink-0 flex items-center justify-center text-white hover:scale-105 transition-all">
+                <button onClick={playPrev} className="size-[calc(var(--np-transport-icon-size)*1.65)] shrink-0 flex items-center justify-center text-white hover:scale-105 transition-transform">
                     <NowPlayingTransportIcon icon="previous" className="w-[70%] h-[70%]" />
                 </button>
 
                 <button
                     onClick={togglePlay}
-                    className="shrink-0 size-[calc(var(--np-control-base)*0.18)] rounded-full bg-transparent text-white flex items-center justify-center hover:scale-105 active:scale-95 transition-all overflow-hidden"
+                    className="shrink-0 size-[calc(var(--np-transport-icon-size)*2.2)] rounded-full bg-transparent text-white flex items-center justify-center hover:scale-105 active:scale-95 transition-transform overflow-hidden"
                 >
                     <NowPlayingTransportIcon icon={isPlaying ? 'pause' : 'play'} className={clsx('w-[75%] h-[75%]', !isPlaying && 'ml-[4%]')} />
                 </button>
 
-                <button onClick={playNext} className="size-[calc(var(--np-control-base)*0.135)] shrink-0 flex items-center justify-center text-white hover:scale-105 transition-all">
+                <button onClick={playNext} className="size-[calc(var(--np-transport-icon-size)*1.65)] shrink-0 flex items-center justify-center text-white hover:scale-105 transition-transform">
                     <NowPlayingTransportIcon icon="next" className="w-[70%] h-[70%]" />
                 </button>
 
                 <button
                     onClick={toggleRepeat}
                     className={clsx(
-                        'size-[calc(var(--np-control-base)*0.12)] shrink-0 flex items-center justify-center rounded-lg transition-opacity relative text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
+                        'size-[calc(var(--np-transport-icon-size)*1.5)] shrink-0 flex items-center justify-end justify-self-end rounded-lg transition-opacity relative text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
                     )}
                 >
                     <NowPlayingToggleIcon selected={repeatMode !== 'off'} icon="repeat" repeatOne={repeatMode === 'one'} />
                 </button>
             </div>
 
-            {/* 音量图标与播放控制区共用 --np-control-base 缩放基准。 */}
-            <div data-player-volume className="flex items-center gap-3 mt-6 px-1 mix-blend-plus-lighter">
+            <div data-player-volume className="flex items-center gap-3 mt-[clamp(1.125rem,2.8vh,2.375rem)] mix-blend-plus-lighter">
                 <VolumeIcon
                     volume={localVolume}
-                    className="text-white/40 text-[max(0.875rem,calc(var(--np-control-base)*0.05))]"
+                    className="text-white/40 text-[calc(var(--np-icon-size)*0.7)]"
                 />
                 <MusicSlider
                     value={localVolume}
@@ -187,9 +186,10 @@ export default function NowPlayingControlsSection({
                     onMouseDown={handleVolumeSeekStart}
                     onMouseUp={handleVolumeSeekEnd}
                     {...NOW_PLAYING_SLIDER_SIZE}
+                    fillColor="bg-white/30"
                     className="flex-1"
                 />
-                <VolumeIcon className="text-white/40 text-[max(0.875rem,calc(var(--np-control-base)*0.05))]" />
+                <VolumeIcon className="text-white/40 text-[calc(var(--np-icon-size)*0.7)]" />
             </div>
         </div>
     );

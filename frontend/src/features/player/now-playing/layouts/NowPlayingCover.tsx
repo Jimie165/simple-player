@@ -1,4 +1,3 @@
-import type { RefObject } from 'react';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import CoverImage from '@/components/common/CoverImage';
@@ -10,18 +9,15 @@ export function NowPlayingCover({
     coverScale,
     isPlaying,
     compact,
-    coverRef,
 }: {
     metadata: SongMetadata | null;
     bgImageSrc: string | null;
     coverScale: number;
     isPlaying: boolean;
     compact?: boolean;
-    coverRef?: RefObject<HTMLDivElement | null>;
 }) {
     return (
         <motion.div
-            ref={coverRef}
             layoutId="player-cover"
             className={compact ? "w-[clamp(3rem,14vw,4rem)] aspect-square flex-shrink-0" : "absolute inset-0"}
             transition={{ type: "spring", stiffness: 200, damping: 24, mass: 1 }}

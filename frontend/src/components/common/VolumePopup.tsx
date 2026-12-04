@@ -16,7 +16,7 @@ export default function VolumePopup({ show, onChange }: VolumePopupProps) {
     const [localVolume, setLocalVolume] = useState(volume);
     const [isDragging, setIsDragging] = useState(false);
 
-    const displayVolume = isDragging ? localVolume : volume;
+    const displayVolume = Math.round(isDragging ? localVolume : volume);
 
     const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setIsDragging(true);
@@ -50,21 +50,14 @@ export default function VolumePopup({ show, onChange }: VolumePopupProps) {
             <div className={clsx("flex items-center gap-3 w-32 transition-opacity duration-180", show ? "opacity-100" : "opacity-0")}>
                 {/* 自定义进度条 UI */}
                 <div className="flex-1 relative h-4 group flex items-center">
-                    {/* 轨道背景 */}
-                    <div className="absolute left-0 right-0 h-1 bg-on-surface/15 rounded-full overflow-hidden pointer-events-none transition-[height] group-hover:h-1.5"></div>
-                    {/* 进度填充 */}
-                    <div
-                        className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-primary rounded-full pointer-events-none transition-[height] group-hover:h-1.5"
-                        style={{ width: `${displayVolume}%` }}
-                    />
-                    {/* 圆点 (Thumb) */}
-                    <div
-                        className={clsx(
-                            "absolute top-1/2 -mt-1.5 h-3 w-3 rounded-full bg-primary opacity-0 shadow-sm transition-opacity duration-200 group-hover:opacity-100",
-                            isDragging && "opacity-100 scale-125"
-                        )}
-                        style={{ left: `${displayVolume}%`, marginLeft: '-6px' }}
-                    />
+                    {/* 轨道背景：裁切填充，两端圆角由轨道提供，右端保持平直。 */}
+                    <div className="absolute left-0 right-0 h-1.5 bg-on-surface/15 rounded-full overflow-hidden pointer-events-none transition-[clip-path] duration-200 ease-out [clip-path:inset(1px_0_round_2px)] group-hover:[clip-path:inset(0_round_3px)]">
+                        {/* 进度填充 */}
+                        <div
+                            className="absolute inset-y-0 left-0 bg-primary"
+                            style={{ width: `${displayVolume}%` }}
+                        />
+                    </div>
                     {/* 透明的可交互滑块 */}
                     <input
                         type="range"

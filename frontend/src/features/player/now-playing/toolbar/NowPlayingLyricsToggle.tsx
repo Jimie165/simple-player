@@ -19,12 +19,10 @@ export default function NowPlayingLyricsToggle({ isLyricsOpen, hasLyrics, onTogg
                 }}
                 aria-disabled={isDisabled}
                 style={{
-                    width: 'clamp(1.92rem,3.67vw,2.58rem)',
-                    height: 'clamp(1.92rem,3.67vw,2.58rem)',
                     borderRadius: 'clamp(0.5rem,0.95vw,0.72rem)'
                 }}
                 className={clsx(
-                    'flex items-center justify-center text-white transition-opacity',
+                    'flex size-(--np-panel-toggle-size) items-center justify-center text-white transition-opacity',
                     isDisabled
                         ? 'opacity-45 cursor-not-allowed'
                         : 'opacity-100 group/toggle [&:hover>svg[data-selected=false]]:opacity-60'

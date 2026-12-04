@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { sidePanelBottomInset } from '@/features/player/now-playing/shared/panelMask';
 import type { RefObject } from 'react';
 import { motion } from 'framer-motion';
 import type { Variants } from 'framer-motion';
@@ -73,9 +74,10 @@ export default function NowPlayingLyricsPanel({
     return (
         <div
             data-lyrics-panel
+            style={variant === 'side' ? { bottom: sidePanelBottomInset } : undefined}
             className={clsx(
                 variant === 'side'
-                    ? 'absolute inset-y-0 right-0 w-[56%] h-full max-h-[95%] flex flex-col overflow-hidden justify-center pl-[clamp(1rem,3vw,2.25rem)] pr-[clamp(1rem,3vw,2rem)]'
+                    ? 'absolute top-0 right-0 w-[54%] flex flex-col overflow-hidden justify-center pl-[clamp(0.375rem,0.75vw,0.75rem)] pr-[clamp(1.5rem,5vw,4.5rem)]'
                     : 'absolute inset-0 w-full h-full flex flex-col overflow-hidden',
                 !blendLyrics && 'z-10',
                 isLyricsOpen ? 'pointer-events-auto' : 'pointer-events-none'

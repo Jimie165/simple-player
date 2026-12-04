@@ -486,8 +486,12 @@ body {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
+  [data-now-playing-root] {
+    --np-side-panel-fade-height: 16vh;
+  }
+
   .queue-immersive-scrollbar[data-queue-variant="side"]::-webkit-scrollbar-track {
-    margin-bottom: var(--queue-mask-start, 96px);
+    margin-bottom: var(--np-side-panel-fade-height, 16vh);
   }
   .immersive-scrollbar::-webkit-scrollbar-corner { background: transparent; }
   .immersive-scrollbar::-webkit-scrollbar-thumb {
@@ -964,6 +968,24 @@ body {
 
 .playback-progress-loading-fill {
   opacity: 0;
+}
+
+/* The visible playback rail runs edge to edge. A native thumb with width shortens
+   the input's value track by half that width at each end. */
+.playback-progress-interactive input[type='range'] {
+  appearance: none;
+}
+
+.playback-progress-interactive input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+  height: 1px;
+}
+
+.playback-progress-interactive input[type='range']::-moz-range-thumb {
+  width: 0;
+  height: 1px;
+  border: 0;
 }
 
 .playback-progress-interactive:hover .playback-progress-loading {

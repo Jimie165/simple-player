@@ -7,7 +7,7 @@ import MusicContextMenu from '@/components/common/MusicContextMenu';
 export function PlayerMenuButton({
     metadata,
     onClose,
-    sizeClassName = 'w-[clamp(1.5rem,3.8vmin,2.25rem)] h-[clamp(1.5rem,3.8vmin,2.25rem)]',
+    sizeClassName = 'size-(--np-action-icon-size)',
 }: {
     metadata: SongMetadata;
     onClose: () => void;

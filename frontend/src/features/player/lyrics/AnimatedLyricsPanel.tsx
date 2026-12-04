@@ -1,3 +1,4 @@
+import { narrowPanelControlsFadeStops, narrowPanelFadeStops } from '@/features/player/now-playing/shared/panelMask';
 import { memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import LyricsScrollbar from '@/features/player/scrollbar/LyricsScrollbar';
 import clsx from 'clsx';
@@ -14,6 +15,7 @@ import {
     interludeGapOpenDurationMs,
     interludeNextLineFocusLeadMs,
     lineSeekSyncToleranceMs,
+    timedSideLyricsMaskStyle,
 } from '@/features/player/lyrics/constants';
 import { getAnimatedLyricsMotionDelays, getAnimatedLyricsSpringParams } from '@/features/player/lyrics/animatedLyricsMotion';
 import {
@@ -36,16 +38,6 @@ import LyricsLineItem from '@/features/player/lyrics/LyricsLineItem';
 import type { LyricsPanelProps } from '@/features/player/lyrics/types';
 import { createAnimatedLyricsTimeline } from '@/features/player/lyrics/animatedLyricsTimeline';
 
-const sideScrollMaskStyle = {
-    maskImage: 'linear-gradient(to bottom, transparent 0px, black 3.5rem, black calc(100% - 40px), transparent 100%)',
-    WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, black 3.5rem, black calc(100% - 40px), transparent 100%)',
-};
-
-const narrowScrollMaskStyle = {
-    maskImage: 'linear-gradient(to bottom, transparent 0px, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), black calc(100% - 40px), transparent 100%)',
-    WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), black calc(100% - 40px), transparent 100%)',
-};
-
 const INTERLUDE_FOCUS_OFFSET_RATIO = 0.9;
 
 function AnimatedLyricsPanel({
@@ -58,9 +50,8 @@ function AnimatedLyricsPanel({
     variant = 'side',
     narrowControlsVisible = true,
 }: LyricsPanelProps) {
-    const narrowMaskImage = narrowControlsVisible
-        ? 'linear-gradient(to bottom, transparent 0px, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), black calc(100% - 18rem), transparent calc(100% - 14.5rem))'
-        : narrowScrollMaskStyle.maskImage;
+    const narrowFadeStops = narrowControlsVisible ? narrowPanelControlsFadeStops : narrowPanelFadeStops;
+    const narrowMaskImage = `linear-gradient(to bottom, transparent, black clamp(1.5rem, calc(6.5vh - 0.5rem), 3.5rem), ${narrowFadeStops})`;
     const isPlaying = usePlayerStore(selectPlaybackAdvancing);
     const lyricLineBlendEnabled = useThemeStore(state => state.lyricLineBlendEnabled);
     const lines = useMemo(() => lyricsDocument?.lines ?? [], [lyricsDocument]);
@@ -438,15 +429,14 @@ function AnimatedLyricsPanel({
                     <motion.div
                         ref={scrollAreaRef}
                         className={clsx(
-                            'relative mt-0 overflow-hidden touch-none',
-                            !lyricLineBlendEnabled && 'z-10',
-                            variant === 'narrow' ? 'h-full mb-0' : 'h-[calc(100%-3.5rem)] mb-6'
+                            'relative h-full overflow-hidden touch-none',
+                            !lyricLineBlendEnabled && 'z-10'
                         )}
                         style={variant === 'narrow' ? {
                             maskImage: narrowMaskImage,
                             WebkitMaskImage: narrowMaskImage,
                             clipPath: narrowControlsVisible ? 'inset(0 0 min(14.5rem, 100%) 0)' : 'inset(0)',
-                        } : sideScrollMaskStyle}
+                        } : timedSideLyricsMaskStyle}
                         onPan={(_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => handleManualDelta(-info.delta.y, true)}
                     >
                         {displayState ? (
@@ -531,7 +521,7 @@ function AnimatedLyricsPanel({
                         style={variant === 'narrow' ? {
                             bottom: narrowControlsVisible ? '18rem' : '1.5rem',
                             transition: 'bottom 300ms ease-out, opacity 250ms ease',
-                        } : { bottom: 56, ...sideScrollMaskStyle }}
+                        } : timedSideLyricsMaskStyle}
                         virtual={{
                             height: contentHeight,
                             offset: animatorTargetScrollY,

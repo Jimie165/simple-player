@@ -46,10 +46,23 @@ export function PlaybackProgressBar({
                 <span className="pointer-events-none absolute -top-2.5 right-0 text-xs font-medium tabular-nums leading-none text-neutral-700 opacity-0 transition-opacity duration-150 group-hover:opacity-100 dark:text-white/84">
                     -{formatTime(remainingTime)}
                 </span>
-                <div className={clsx("pointer-events-none absolute left-0 right-0 overflow-hidden rounded-full bg-black/[0.075] transition-[height] duration-150 dark:bg-white/[0.12]", loading ? 'h-[2px] group-hover:h-2' : 'h-[3px] group-hover:h-2')}>
+                {/* 轨道固定 8px 高，静止时用 clip-path 只露出中间 2px/3px；填充由轨道裁切，右端保持平直。 */}
+                <div
+                    className={clsx(
+                        "pointer-events-none absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 overflow-hidden rounded-full bg-black/[0.075] transition-[clip-path] duration-150 dark:bg-white/[0.12]",
+                        isDragging
+                            ? '[clip-path:inset(0_round_4px)]'
+                            : loading
+                                ? '[clip-path:inset(3px_0_round_1px)] group-hover:[clip-path:inset(0_round_4px)]'
+                                : '[clip-path:inset(2.5px_0_round_1.5px)] group-hover:[clip-path:inset(0_round_4px)]'
+                    )}
+                >
                     {loading && <PlaybackLoadingIndicator className="text-primary/90" />}
+                    <div
+                        className={clsx("absolute inset-y-0 left-0 bg-primary/90", loading && 'playback-progress-loading-fill')}
+                        style={{ width: `${progressPercent}%` }}
+                    />
                 </div>
-                <div className={clsx("pointer-events-none absolute left-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-primary/90 transition-[height] duration-150", 'group-hover:h-2', loading && 'playback-progress-loading-fill')} style={{ width: `${progressPercent}%` }} />
                 {metadata && (
                     <input type="range" min="0" max={metadata?.duration || 100} value={currentTime} {...pointerDrag} onChange={handleSeekChange} aria-label="播放进度" className="absolute inset-0 z-20 w-full h-full opacity-0 cursor-pointer touch-none disabled:cursor-default" />
                 )}

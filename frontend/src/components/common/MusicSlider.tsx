@@ -51,17 +51,24 @@ export default function MusicSlider({
         )}>
             {/* 轨道 & 填充容器 */}
             <div className={clsx(
-                "relative w-full rounded-full overflow-hidden transition-[height,background-color] duration-200 ease-out",
+                "music-slider-track relative w-full rounded-full overflow-hidden transition-[height,clip-path,background-color] duration-200 ease-out",
                 trackHeightClass,
                 !disabled && hoverHeightClass,
                 !disabled && activeHeightClass,
                 trackColor
             )}>
-                {/* 填充进度 */}
+                {/* 填充进度：左端由轨道裁出圆角，右端保持平直 */}
                 <div
-                    className={clsx("absolute left-0 top-0 bottom-0 rounded-full", fillColor, loading && 'playback-progress-loading-fill')}
+                    className={clsx(
+                        "absolute left-0 top-0 bottom-0 transition-colors duration-700 ease-out",
+                        fillColor,
+                        loading && 'playback-progress-loading-fill'
+                    )}
                     style={{ width: `${percent}%` }}
-                />
+                >
+                    {/* 悬停或按住时填充变为纯白 */}
+                    <div className="absolute inset-0 bg-white opacity-0 transition-opacity duration-150 ease-out group-hover:opacity-100 group-hover:duration-60 group-active:opacity-100 group-active:duration-60" />
+                </div>
                 {loading && <PlaybackLoadingIndicator className="text-white/80" />}
             </div>
 
@@ -88,9 +95,7 @@ export default function MusicSlider({
                 onChange={(e) => onChange(Number(e.target.value))}
                 className={clsx(
                     "absolute inset-0 w-full h-full opacity-0 z-10 appearance-none touch-none",
-                    disabled ? "cursor-not-allowed" : "cursor-pointer",
-                    "[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4",
-                    "[&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:border-0"
+                    disabled ? "cursor-not-allowed" : "cursor-pointer"
                 )}
             />
         </div>

@@ -9,13 +9,9 @@ import NowPlayingControlsSection, {
 } from '@/features/player/now-playing/controls/NowPlayingControlsSection';
 import { NowPlayingCover } from '@/features/player/now-playing/layouts/NowPlayingCover';
 import NowPlayingQueuePanel from '@/features/player/now-playing/panels/NowPlayingQueuePanel';
-import NowPlayingQueueToggle from '@/features/player/now-playing/toolbar/NowPlayingQueueToggle';
-import NowPlayingLyricsToggle from '@/features/player/now-playing/toolbar/NowPlayingLyricsToggle';
 import NowPlayingLyricsPanel from '@/features/player/now-playing/panels/NowPlayingLyricsPanel';
+import { sidePanelToolbarHeight } from '@/features/player/now-playing/shared/panelMask';
 import type { SidePanel } from '@/features/player/now-playing/shared/types';
-
-const CONTROL_BASE = 'min(41vw - 42px, 75.2vh - 235px, 400px)';
-const NARROW_STANDARD_CONTROL_BASE = 'min(100vw - 88px, 75.2vh - 235px, 400px)';
 
 interface BaseLayoutProps {
     metadata: SongMetadata | null;
@@ -51,8 +47,6 @@ interface BaseLayoutProps {
     lyricsPath: string | null;
     lyricsStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
     seek: (time: number) => void;
-    handleToggleLyrics: () => void;
-    handleToggleQueue: () => void;
 }
 
 export function NowPlayingNarrowPanelLayout({
@@ -89,8 +83,6 @@ export function NowPlayingNarrowPanelLayout({
     lyricsPath,
     lyricsStatus,
     seek,
-    handleToggleLyrics,
-    handleToggleQueue,
     closingPanel,
     narrowControlsVisible,
     narrowControlsRef,
@@ -173,8 +165,8 @@ export function NowPlayingNarrowPanelLayout({
 
             <motion.div
                 ref={narrowControlsRef}
-                className="absolute left-[clamp(1rem,5vw,2rem)] right-[clamp(1rem,5vw,2rem)] flex flex-col gap-4"
-                style={{ bottom: 'calc(clamp(1rem, 5vw, 2rem) - 12px)' }}
+                className="absolute left-[clamp(1rem,5vw,2rem)] right-[clamp(1rem,5vw,2rem)] pb-[calc(var(--np-panel-toggle-size)+1.5rem)]"
+                style={{ bottom: `calc((${sidePanelToolbarHeight} - var(--np-panel-toggle-size)) / 2)` }}
                 onPointerEnter={handleNarrowControlsPointerEnter}
                 onPointerMove={handleNarrowControlsPointerMove}
                 onPointerLeave={handleNarrowControlsPointerLeave}
@@ -206,19 +198,6 @@ export function NowPlayingNarrowPanelLayout({
                     handleVolumeSeekStart={handleVolumeSeekStart}
                     handleVolumeSeekEnd={handleVolumeSeekEnd}
                 />
-                <div className="relative z-30 flex items-center justify-end mt-2 mix-blend-plus-lighter">
-                    <div className="flex items-center gap-2">
-                        <NowPlayingLyricsToggle
-                            isLyricsOpen={isLyricsOpen}
-                            hasLyrics={(lyricsStatus !== 'empty' && lyricsStatus !== 'error') || isLyricsOpen}
-                            onToggle={handleToggleLyrics}
-                        />
-                        <NowPlayingQueueToggle
-                            isQueueOpen={isQueueOpen}
-                            onToggle={handleToggleQueue}
-                        />
-                    </div>
-                </div>
             </motion.div>
         </motion.div>
     );
@@ -258,18 +237,18 @@ export function NowPlayingStandardLayout({
     lyricsPath,
     lyricsStatus,
     seek,
-    handleToggleLyrics,
-    handleToggleQueue,
     mainContentWidth,
-    coverRef,
     coverShellRef,
     controlsRef,
+    groupRef,
 }: BaseLayoutProps & {
     mainContentWidth: number;
-    coverRef: RefObject<HTMLDivElement | null>;
     coverShellRef: RefObject<HTMLDivElement | null>;
     controlsRef: RefObject<HTMLDivElement | null>;
+    groupRef: RefObject<HTMLDivElement | null>;
 }) {
+    const hasSidePanel = mainContentWidth >= 560 && (isQueueOpen || isLyricsOpen);
+
     // 布局包装层不建立独立堆叠上下文，让控制区直接与播放器背景混合。
     return (
         <motion.div
@@ -278,25 +257,19 @@ export function NowPlayingStandardLayout({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.4, ease: [0.32, 0.72, 0, 1] }}
-            className="absolute inset-0 flex w-full min-h-0 px-[clamp(1rem,3vw,2rem)] pb-[clamp(3.5rem,6vw,5rem)]"
+            className="absolute inset-0 flex w-full min-h-0"
         >
             <div
                 style={{
-                    '--np-control-base': mainContentWidth < 560 || !(isQueueOpen || isLyricsOpen) ? NARROW_STANDARD_CONTROL_BASE : CONTROL_BASE,
-                    '--np-title-size': mainContentWidth < 560 ? 'clamp(0.8rem, 3.4vw, 1rem)' : 'clamp(0.8125rem, 2.4vmin, 1.5rem)',
-                    '--np-meta-size': mainContentWidth < 560 ? 'clamp(0.72rem, 3vw, 0.875rem)' : 'clamp(0.75rem, 2.1vmin, 1.3125rem)',
+                    '--np-title-size': 'clamp(0.9375rem, 2.5vmin, 1.375rem)',
+                    '--np-meta-size': 'clamp(0.875rem, 2.25vmin, 1.25rem)',
                 } as CSSProperties}
                 className={clsx(
-                "relative flex flex-col items-center justify-center mr-auto",
-                mainContentWidth < 560
-                    ? "w-full px-[clamp(1rem,4vw,3rem)]"
-                    : [
-                        "transition-[width,padding-left,padding-right] duration-500 ease-[0.32,0.72,0,1]",
-                        (isQueueOpen || isLyricsOpen) ? "w-[41%] pr-[clamp(0.5rem,1.5vw,1rem)]" : "w-full px-[clamp(1rem,4vw,3rem)]"
-                      ]
+                "relative mr-auto flex flex-col items-center justify-center pt-[clamp(0.25rem,1.5vh,1rem)] pb-[clamp(3.5rem,8.6vh,6rem)] transition-[width,padding-left,padding-right] duration-500 ease-[0.32,0.72,0,1]",
+                hasSidePanel ? "w-[42.5%] px-[4.4%]" : "w-full px-[clamp(1.5rem,4vw,3.5rem)]"
             )}>
-                <div className="w-full h-full max-w-125 flex flex-col gap-8 justify-center items-center mx-auto">
-                    <div className="flex-1 min-h-0 flex items-center justify-center w-full">
+                <div ref={groupRef} className="relative mx-auto grid h-full w-full max-w-116 grid-cols-1 grid-rows-[minmax(0,1fr)_clamp(10.75rem,30vh,17rem)] items-start justify-items-center gap-[clamp(1.25rem,3.6vh,2rem)]">
+                    <div className="flex h-full min-h-0 w-full items-center justify-center">
                         <div
                             ref={coverShellRef}
                             className="relative aspect-square h-auto w-auto max-h-full max-w-full shrink-0"
@@ -311,7 +284,6 @@ export function NowPlayingStandardLayout({
                                 bgImageSrc={bgImageSrc}
                                 coverScale={coverScale}
                                 isPlaying={isPlaying}
-                                coverRef={coverRef}
                             />
                         </div>
                     </div>
@@ -363,25 +335,6 @@ export function NowPlayingStandardLayout({
                 onSeek={seek}
             />
 
-            <div
-                className={clsx(
-                    'absolute z-30 flex items-center mix-blend-plus-lighter',
-                    mainContentWidth < 560
-                        ? 'right-[clamp(1rem,5vw,2rem)] gap-2'
-                        : 'bottom-[clamp(1rem,2.5vw,2rem)] right-[clamp(1rem,2.5vw,2rem)] gap-[clamp(0.5rem,1.2vw,0.85rem)]'
-                )}
-                style={mainContentWidth < 560 ? { bottom: 'calc(clamp(1rem, 5vw, 2rem) - 12px)' } : undefined}
-            >
-                <NowPlayingLyricsToggle
-                    isLyricsOpen={isLyricsOpen}
-                    hasLyrics={(lyricsStatus !== 'empty' && lyricsStatus !== 'error') || isLyricsOpen}
-                    onToggle={handleToggleLyrics}
-                />
-                <NowPlayingQueueToggle
-                    isQueueOpen={isQueueOpen}
-                    onToggle={handleToggleQueue}
-                />
-            </div>
         </motion.div>
     );
 }

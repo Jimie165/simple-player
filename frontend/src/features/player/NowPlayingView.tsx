@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
@@ -9,6 +9,9 @@ import { usePlaybackActions } from '@/hooks/playback/usePlaybackActions';
 
 import { PlayerBackground } from '@/features/player/now-playing/background/PlayerBackground';
 import NowPlayingTopBar from '@/features/player/now-playing/toolbar/NowPlayingTopBar';
+import NowPlayingLyricsToggle from '@/features/player/now-playing/toolbar/NowPlayingLyricsToggle';
+import NowPlayingQueueToggle from '@/features/player/now-playing/toolbar/NowPlayingQueueToggle';
+import { sidePanelToolbarHeight } from '@/features/player/now-playing/shared/panelMask';
 import {
     NowPlayingNarrowPanelLayout,
     NowPlayingStandardLayout,
@@ -63,9 +66,9 @@ export default function NowPlayingView({
     if (isOpen && !resourcesMounted) setResourcesMounted(true);
     const visibleMetadata = resourcesMounted ? metadata : null;
     const bgImageSrc = useCoverBackground(visibleMetadata);
-    const coverRef = useRef<HTMLDivElement>(null);
     const coverShellRef = useRef<HTMLDivElement>(null);
     const controlsRef = useRef<HTMLDivElement>(null);
+    const standardGroupRef = useRef<HTMLDivElement>(null);
 
     const {
         narrowControlsVisible,
@@ -83,6 +86,7 @@ export default function NowPlayingView({
         isQueueOpen,
         isLyricsOpen,
     });
+    const panelTogglesVisible = !isNarrowPanelLayout || narrowControlsVisible;
     const handleBeforeNarrowClose = useCallback(() => {
         revealNarrowControls(false);
     }, [revealNarrowControls]);
@@ -145,28 +149,42 @@ export default function NowPlayingView({
     useEffect(() => {
         if (!isOpen || isNarrowPanelLayout) return;
 
-        let observer: ResizeObserver | null = null;
-        const updateWidth = () => {
-            if (coverShellRef.current && controlsRef.current) {
-                const width = coverShellRef.current.getBoundingClientRect().width;
-                controlsRef.current.style.width = `${width}px`;
-            }
-        };
-
+        let cleanup: (() => void) | undefined;
         const timer = setTimeout(() => {
-            if (!coverShellRef.current || !controlsRef.current) return;
-            updateWidth();
-            observer = new ResizeObserver(() => {
-                requestAnimationFrame(updateWidth);
+            const cover = coverShellRef.current;
+            const controls = controlsRef.current;
+            const group = standardGroupRef.current;
+            const viewport = group?.closest('[data-now-playing-root]');
+            if (!cover || !controls || !group || !viewport) return;
+
+            let frame = 0;
+            const updateLayout = () => {
+                const coverRect = cover.getBoundingClientRect();
+                controls.style.width = `${coverRect.width}px`;
+                const viewportRect = viewport.getBoundingClientRect();
+                const controlsBottom = controls.getBoundingClientRect().bottom;
+                const currentOffset = parseFloat(group.style.top) || 0;
+                const offset = currentOffset + (viewportRect.top + viewportRect.bottom - coverRect.top - controlsBottom) / 2;
+                group.style.top = `${offset}px`;
+            };
+            const observer = new ResizeObserver(() => {
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(updateLayout);
             });
-            observer.observe(coverShellRef.current);
-            window.addEventListener('resize', updateWidth);
+            updateLayout();
+            observer.observe(cover);
+            observer.observe(controls);
+            observer.observe(viewport);
+            cleanup = () => {
+                cancelAnimationFrame(frame);
+                observer.disconnect();
+                group.style.removeProperty('top');
+            };
         }, 0);
 
         return () => {
             clearTimeout(timer);
-            if (observer) observer.disconnect();
-            window.removeEventListener('resize', updateWidth);
+            cleanup?.();
         };
     }, [isOpen, isNarrowPanelLayout]);
 
@@ -204,8 +222,6 @@ export default function NowPlayingView({
         lyricsPath,
         lyricsStatus,
         seek,
-        handleToggleLyrics,
-        handleToggleQueue,
     };
 
     return (
@@ -221,7 +237,7 @@ export default function NowPlayingView({
                 else onClosed?.();
             }}
             style={{ willChange: isOpen ? 'transform' : 'auto', backfaceVisibility: 'hidden' }}
-            className="absolute inset-0 z-200 flex flex-col overflow-hidden bg-neutral-900"
+            className="absolute inset-0 z-200 flex flex-col overflow-hidden bg-neutral-900 [--np-icon-size:clamp(1.5rem,min(3.415vh,6vw),2.45rem)] [--np-action-icon-size:min(var(--np-icon-size),max(1.25rem,3.415vh))] [--np-panel-toggle-size:calc(var(--np-action-icon-size)*10/7)]"
             onPointerDown={handleNarrowPointerMove}
             data-now-playing-root
             onPointerMove={handleNarrowPointerMove}
@@ -258,12 +274,36 @@ export default function NowPlayingView({
                         <NowPlayingStandardLayout
                             {...layoutProps}
                             mainContentWidth={mainContentWidth}
-                            coverRef={coverRef}
                             coverShellRef={coverShellRef}
                             controlsRef={controlsRef}
+                            groupRef={standardGroupRef}
                         />
                     )}
                 </AnimatePresence>
+
+                <motion.div
+                    className="absolute bottom-0 right-[clamp(1.5rem,4.4vw,4rem)] z-40 flex items-center mix-blend-plus-lighter pointer-events-none"
+                    style={{ height: sidePanelToolbarHeight }}
+                    initial={false}
+                    animate={{ opacity: panelTogglesVisible ? 1 : 0 }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                >
+                    <div
+                        className="flex items-center gap-[calc(var(--np-action-icon-size)*6/7)]"
+                        inert={!isOpen || !panelTogglesVisible}
+                        style={{ pointerEvents: isOpen && panelTogglesVisible ? 'auto' : 'none' }}
+                        onPointerEnter={handleNarrowControlsPointerEnter}
+                        onPointerMove={handleNarrowControlsPointerMove}
+                        onPointerLeave={handleNarrowControlsPointerLeave}
+                    >
+                        <NowPlayingLyricsToggle
+                            isLyricsOpen={isLyricsOpen}
+                            hasLyrics={(lyricsStatus !== 'empty' && lyricsStatus !== 'error') || isLyricsOpen}
+                            onToggle={handleToggleLyrics}
+                        />
+                        <NowPlayingQueueToggle isQueueOpen={isQueueOpen} onToggle={handleToggleQueue} />
+                    </div>
+                </motion.div>
             </div>
         </motion.div>
     );

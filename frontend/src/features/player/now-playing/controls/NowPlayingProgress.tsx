@@ -38,13 +38,13 @@ export default function NowPlayingProgress({
                 onMouseDown={onMouseDown}
                 onMouseUp={onMouseUp}
                 {...NOW_PLAYING_SLIDER_SIZE}
+                // 整条进度条以 plus-lighter 叠加背景；已播放部分合成后约 44% 白，保留背景色调。
+                fillColor="bg-white/30"
+                className="mix-blend-plus-lighter"
             />
-            <div className={isNarrow
-                ? 'flex justify-between text-[max(1.2vh,0.8rem)] font-medium text-white/50 select-none'
-                : 'flex justify-between text-[max(1.2vh,0.8rem)] font-medium text-white/40 select-none'}
-            >
-                <span>{formatTime(currentTime)}</span>
-                <span>-{formatTime(Math.max(0, Math.floor(metadata?.duration || 0) - Math.floor(currentTime)))}</span>
+            <div className="flex justify-between tabular-nums text-[clamp(0.6875rem,1.45vh,0.8125rem)] font-medium select-none">
+                <span className={`text-white mix-blend-plus-lighter ${isNarrow ? 'opacity-50' : 'opacity-40'}`}>{formatTime(currentTime)}</span>
+                <span className={`text-white mix-blend-plus-lighter ${isNarrow ? 'opacity-50' : 'opacity-40'}`}>-{formatTime(Math.max(0, Math.floor(metadata?.duration || 0) - Math.floor(currentTime)))}</span>
             </div>
         </div>
     );

@@ -1,4 +1,5 @@
 import MoreIcon from '@/components/common/MoreIcon';
+import { narrowPanelControlsFadeStops, narrowPanelFadeStops, sidePanelFadeHeight, sidePanelFadeStops } from '@/features/player/now-playing/shared/panelMask';
 import QueueSourceLabel from '@/features/player/queue/QueueSourceLabel';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,6 +63,10 @@ export default function NowPlayingQueue({
     onClose,
 }: NowPlayingQueueProps) {
     const isContent = variant === 'content';
+    const fadeStops = variant === 'side'
+        ? sidePanelFadeStops
+        : narrowControlsVisible ? narrowPanelControlsFadeStops : narrowPanelFadeStops;
+    const maskImage = `linear-gradient(to bottom, black 0%, ${fadeStops})`;
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const virtuosoRef = useRef<VirtuosoHandle | null>(null);
     const lastScrollTopRef = useRef(0);
@@ -97,44 +102,6 @@ export default function NowPlayingQueue({
         virtuosoRef.current.scrollToIndex({ index: 0, align: 'start', behavior: 'auto' });
         lastScrollTopRef.current = 0;
     }, [isOpen, scrollParent, scrollToTopSignal]);
-
-    useLayoutEffect(() => {
-        if (variant !== 'side' || !scrollParent) return;
-        const root = scrollParent.closest<HTMLElement>('[data-now-playing-root]');
-        const volume = root?.querySelector<HTMLElement>('[data-player-volume]');
-        if (!root || !volume) return;
-        let frame: number | null = null;
-        let animateUntil = 0;
-        const update = () => {
-            const viewportRect = scrollParent.getBoundingClientRect();
-            const volumeRect = volume.getBoundingClientRect();
-            const end = Math.max(0, Math.min(viewportRect.height, viewportRect.bottom - volumeRect.top - volumeRect.height / 2));
-            scrollParent.style.setProperty('--queue-mask-end', `${end}px`);
-            scrollParent.style.setProperty('--queue-mask-start', `${end + 64}px`);
-        };
-        const tick = () => {
-            frame = null;
-            update();
-            if (performance.now() < animateUntil) frame = requestAnimationFrame(tick);
-        };
-        const refresh = () => {
-            animateUntil = performance.now() + 1000;
-            if (frame === null) frame = requestAnimationFrame(tick);
-        };
-        const observer = new ResizeObserver(refresh);
-        observer.observe(scrollParent);
-        observer.observe(root);
-        observer.observe(volume);
-        if (volume.parentElement) observer.observe(volume.parentElement);
-        update();
-        refresh();
-        return () => {
-            if (frame !== null) cancelAnimationFrame(frame);
-            observer.disconnect();
-            scrollParent.style.removeProperty('--queue-mask-end');
-            scrollParent.style.removeProperty('--queue-mask-start');
-        };
-    }, [isOpen, scrollParent, variant]);
 
     const sensors = useSensors(
         useSensor(MouseSensor, {
@@ -511,22 +478,14 @@ song={activeDragEntry.song} className="w-full h-full object-cover" />
                         style={{
                             overflowAnchor: 'none',
                             paddingBottom: variant === 'side'
-                                ? 'var(--queue-mask-start, 96px)'
+                                ? `max(6rem, ${sidePanelFadeHeight})`
                                 : (narrowControlsVisible ? '18rem' : '2rem'),
-                            // 渐变遮罩不影响命中测试，裁掉完全透明的区域以阻止隐藏行交互。
-                            clipPath: variant === 'narrow'
-                                ? (narrowControlsVisible ? 'inset(0 0 min(14.5rem, 100%) 0)' : 'inset(0)')
-                                : 'inset(0 0 clamp(0px, var(--queue-mask-end, 32px), 100%) 0)',
-                            maskImage: variant === 'narrow'
-                                ? (narrowControlsVisible
-                                    ? 'linear-gradient(to bottom, black 0%, black calc(100% - 18rem), transparent calc(100% - 14.5rem))'
-                                    : 'linear-gradient(to bottom, black 0%, black calc(100% - 1.5rem), transparent 100%)')
-                                : 'linear-gradient(to bottom, black calc(100% - var(--queue-mask-start, 96px)), transparent calc(100% - var(--queue-mask-end, 32px)))',
-                            WebkitMaskImage: variant === 'narrow'
-                                ? (narrowControlsVisible
-                                    ? 'linear-gradient(to bottom, black 0%, black calc(100% - 18rem), transparent calc(100% - 14.5rem))'
-                                    : 'linear-gradient(to bottom, black 0%, black calc(100% - 1.5rem), transparent 100%)')
-                                : 'linear-gradient(to bottom, black calc(100% - var(--queue-mask-start, 96px)), transparent calc(100% - var(--queue-mask-end, 32px)))',
+                            // 渐变遮罩不影响命中测试，裁掉窄屏控件下方的透明区域。
+                            clipPath: variant === 'narrow' && narrowControlsVisible
+                                ? 'inset(0 0 min(14.5rem, 100%) 0)'
+                                : undefined,
+                            maskImage,
+                            WebkitMaskImage: maskImage,
                             transition: 'mask-image 0.3s ease-out, -webkit-mask-image 0.3s ease-out',
                         }}
                     >

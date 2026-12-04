@@ -58,39 +58,39 @@ export function NowPlayingNarrowBottomControls({
                 <button
                     onClick={toggleShuffle}
                     className={clsx(
-                        'relative z-30 w-10 h-10 shrink-0 flex items-center justify-center rounded-lg transition-opacity text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
+                        'relative z-30 size-[calc(var(--np-icon-size)*1.5)] shrink-0 flex items-center justify-start rounded-lg transition-opacity text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
                     )}
                 >
                     <NowPlayingToggleIcon selected={isShuffling} icon="shuffle" />
                 </button>
 
-                <button onClick={playPrev} className="relative z-30 w-12 h-12 shrink-0 flex items-center justify-center text-white hover:scale-105 transition-all">
-                    <NowPlayingTransportIcon icon="previous" className="w-9 h-9" />
+                <button onClick={playPrev} className="relative z-30 size-[calc(var(--np-icon-size)*1.65)] shrink-0 flex items-center justify-center text-white hover:scale-105 transition-transform">
+                    <NowPlayingTransportIcon icon="previous" className="size-[70%]" />
                 </button>
 
                 <button
                     onClick={togglePlay}
-                    className="relative z-30 shrink-0 w-16 h-16 rounded-full bg-transparent text-white flex items-center justify-center hover:scale-105 active:scale-95 transition-all overflow-hidden"
+                    className="relative z-30 shrink-0 size-[calc(var(--np-icon-size)*2.2)] rounded-full bg-transparent text-white flex items-center justify-center hover:scale-105 active:scale-95 transition-transform overflow-hidden"
                 >
-                    <NowPlayingTransportIcon icon={isPlaying ? 'pause' : 'play'} className={clsx('w-12 h-12', !isPlaying && 'ml-1')} />
+                    <NowPlayingTransportIcon icon={isPlaying ? 'pause' : 'play'} className={clsx('size-3/4', !isPlaying && 'ml-[4%]')} />
                 </button>
 
-                <button onClick={playNext} className="relative z-30 w-12 h-12 shrink-0 flex items-center justify-center text-white hover:scale-105 transition-all">
-                    <NowPlayingTransportIcon icon="next" className="w-9 h-9" />
+                <button onClick={playNext} className="relative z-30 size-[calc(var(--np-icon-size)*1.65)] shrink-0 flex items-center justify-center text-white hover:scale-105 transition-transform">
+                    <NowPlayingTransportIcon icon="next" className="size-[70%]" />
                 </button>
 
                 <button
                     onClick={toggleRepeat}
                     className={clsx(
-                        'z-30 w-10 h-10 shrink-0 flex items-center justify-center rounded-lg transition-opacity relative text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
+                        'z-30 size-[calc(var(--np-icon-size)*1.5)] shrink-0 flex items-center justify-end rounded-lg transition-opacity relative text-white mix-blend-plus-lighter group/toggle [&:hover>svg[data-selected=false]]:opacity-60'
                     )}
                 >
                     <NowPlayingToggleIcon selected={repeatMode !== 'off'} icon="repeat" repeatOne={repeatMode === 'one'} />
                 </button>
             </div>
 
-            <div className="relative z-30 flex items-center gap-4 px-1 mt-1 mix-blend-plus-lighter">
-                <VolumeIcon volume={localVolume} className="text-white/50 text-sm" />
+            <div className="relative z-30 flex items-center gap-4 mt-1 mix-blend-plus-lighter">
+                <VolumeIcon volume={localVolume} className="text-white/50 text-[length:calc(var(--np-icon-size)*0.7)]" />
                 <MusicSlider
                     value={localVolume}
                     min={0}
@@ -99,9 +99,10 @@ export function NowPlayingNarrowBottomControls({
                     onMouseDown={handleVolumeSeekStart}
                     onMouseUp={handleVolumeSeekEnd}
                     {...NOW_PLAYING_SLIDER_SIZE}
+                    fillColor="bg-white/30"
                     className="flex-1"
                 />
-                <VolumeIcon className="text-white/50 text-sm" />
+                <VolumeIcon className="text-white/50 text-[length:calc(var(--np-icon-size)*0.7)]" />
             </div>
         </div>
     );
