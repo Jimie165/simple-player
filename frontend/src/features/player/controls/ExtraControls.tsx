@@ -1,6 +1,6 @@
 import MoreIcon from '@/components/common/MoreIcon';
 import { useState, useRef, useEffect } from 'react';
-import { MdVolumeUp, MdVolumeDown, MdVolumeMute, MdInfoOutline, MdQueueMusic } from 'react-icons/md';
+import { MdVolumeUp, MdVolumeDown, MdVolumeMute, MdQueueMusic } from 'react-icons/md';
 import clsx from 'clsx';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import VolumePopup from '@/components/common/VolumePopup';
@@ -116,7 +116,17 @@ export default function ExtraControls({ onInfoClick, mode, isQueueOpen, canShowQ
                     }}
                     className={clsx(utilityButtonClass, "text-neutral-500 dark:text-white/58")}
                 >
-                    <MdInfoOutline className="text-[18px]" />
+                    <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        shapeRendering="geometricPrecision"
+                        className="size-4.5"
+                    >
+                        <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.6" />
+                        <circle cx="10" cy="6.6" r="0.95" fill="currentColor" />
+                        <path d="M10 9.4V13.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
                 </button>
             </CustomTooltip>
         </>

@@ -33,7 +33,7 @@ export default function PageContainer({
                 </div>
             )}
 
-            <div className="flex-1 min-h-0 relative">
+            <div className="main-content-query flex-1 min-h-0 relative">
                 {children}
             </div>
         </div>

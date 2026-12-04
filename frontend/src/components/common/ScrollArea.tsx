@@ -278,10 +278,10 @@ export default function ScrollArea({ children, className, topOffset = 0, resetOn
 
             <div
                 className={clsx(
-                    "absolute right-0 bottom-0 w-2.5 z-50 transition-opacity duration-300",
+                    "absolute bottom-0 w-2.5 z-50 transition-[opacity,right] duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
                     (isHovering || isDragging) ? "opacity-100" : "opacity-0 pointer-events-none"
                 )}
-                style={{ top: topOffset }}
+                style={{ top: topOffset, right: 'var(--queue-inset, 0px)' }}
                 onClick={handleTrackClick}
             >
                 <div

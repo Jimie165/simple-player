@@ -587,10 +587,10 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
 
     return (
         <PageContainer hideHeader className="text-on-surface">
-            <div className="pb-20">
+            <div>
                 {/* 搜索前居中，搜索后平滑过渡至顶部整行悬浮毛玻璃栏 */}
                 {activeQuery ? (
-                    <div className="sticky top-8 z-30 -mx-8 mb-4 px-8 py-2.5 flex items-center justify-center">
+                    <div className="sticky top-5 z-30 -mx-8 mb-2 px-8 py-1.5 flex items-center justify-center">
                         <div
                             aria-hidden="true"
                             style={{
@@ -600,7 +600,7 @@ export default function SearchResultsView({ query: initialQuery }: SearchResults
                                 maskImage: 'linear-gradient(to bottom, black 72%, transparent 100%)',
                                 WebkitMaskImage: 'linear-gradient(to bottom, black 72%, transparent 100%)',
                             }}
-                            className="pointer-events-none absolute -top-8 inset-x-0 -bottom-3 -z-10"
+                            className="pointer-events-none absolute -top-5 inset-x-0 -bottom-2 -z-10"
                         />
                         <div className="flex w-full justify-center">
                             {renderSearchForm(true)}

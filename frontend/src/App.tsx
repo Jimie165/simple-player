@@ -193,7 +193,7 @@ function App() {
     >
       <div
         data-tauri-drag-region
-        className="absolute top-0 left-0 right-0 h-8 z-40 bg-transparent"
+        className="absolute top-0 left-0 right-0 h-5 z-40 bg-transparent"
       />
 
       <div className="flex-1 min-h-0 relative z-0 overflow-hidden">
@@ -214,7 +214,7 @@ function App() {
               <ScrollArea className="h-full" topOffset={48} navigationScrollKey={scrollKey}>
                 <div className="relative">
                   {currentPage === 'settings' && <DetailScrollHeader className="-mb-10" />}
-                  <div className={currentPage === 'settings' ? 'pt-12 min-h-full transition-colors duration-300' : 'pt-8 min-h-full transition-colors duration-300'}>
+                  <div className={currentPage === 'settings' ? 'pt-12 min-h-full transition-colors duration-300' : 'pt-5 min-h-full transition-colors duration-300'}>
                     {currentPage === 'settings' ? <Settings /> : <SearchResultsView query={searchQuery} />}
                   </div>
                 </div>
