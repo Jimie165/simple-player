@@ -3,7 +3,14 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
+const targetPlatform = process.env.TAURI_ENV_PLATFORM ?? process.platform
+const targetArch = process.env.TAURI_ENV_ARCH ?? process.arch
+const autoMixSupported = ['windows', 'win32'].includes(targetPlatform) && ['x86_64', 'x64'].includes(targetArch)
+
 export default defineConfig({
+  define: {
+    'import.meta.env.AUTOMIX_SUPPORTED': JSON.stringify(autoMixSupported),
+  },
   plugins: [
     react(),
     tailwindcss(),

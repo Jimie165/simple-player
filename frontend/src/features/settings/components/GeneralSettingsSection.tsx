@@ -1,14 +1,26 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { MdRefresh } from 'react-icons/md';
 import clsx from 'clsx';
 import { toast } from 'react-hot-toast';
 
-import { SettingsGroup, SettingsRow } from '@/features/settings/components/SettingsControls';
+import {
+    SettingsGroup,
+    SettingsRow,
+    SettingsSegmented,
+    SettingsSwitch,
+} from '@/features/settings/components/SettingsControls';
 import { libraryService } from '@/services/libraryService';
 import { useLibraryStore } from '@/store/useLibraryStore';
+import { usePlayerStore } from '@/store/usePlayerStore';
 import { useVideoStore } from '@/store/useVideoStore';
+import { isAutoMixPlatformSupported } from '@/features/player/automix/platform';
 
 export default function GeneralSettingsSection() {
+    const autoMixEnabled = usePlayerStore((s) => s.autoMixEnabled);
+    const setAutoMixEnabled = usePlayerStore((s) => s.setAutoMixEnabled);
+    const autoMixMode = usePlayerStore((s) => s.autoMixMode);
+    const setAutoMixMode = usePlayerStore((s) => s.setAutoMixMode);
     const triggerLibraryUpdate = useLibraryStore((s) => s.triggerLibraryUpdate);
     const refreshFavorites = useLibraryStore((s) => s.refreshFavorites);
     const refreshRecentHistory = useLibraryStore((s) => s.refreshRecentHistory);
@@ -52,8 +64,52 @@ export default function GeneralSettingsSection() {
         }
     };
 
+    const autoMixSupported = isAutoMixPlatformSupported();
+
     return (
-        <SettingsGroup title="资料库">
+        <>
+            {autoMixSupported && (
+                <SettingsGroup title="播放">
+                    <SettingsRow label="智能混音">
+                        <SettingsSwitch label="智能混音" checked={autoMixEnabled} onChange={setAutoMixEnabled} />
+                    </SettingsRow>
+                    <AnimatePresence initial={false}>
+                        {autoMixEnabled && (
+                            <motion.div
+                                key="automix-style"
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.22, ease: 'easeInOut' }}
+                                className="overflow-hidden"
+                            >
+                                <SettingsRow
+                                    label="混音风格"
+                                    description={
+                                        {
+                                            conservative: '优先保留演唱和自然收尾',
+                                            standard: '兼顾歌曲完整性与衔接效果',
+                                            aggressive: '允许跳过或遮盖人声，优先连续混音',
+                                        }[autoMixMode]
+                                    }
+                                >
+                                    <SettingsSegmented
+                                        label="混音风格"
+                                        value={autoMixMode}
+                                        onChange={setAutoMixMode}
+                                        options={[
+                                            { value: 'conservative', label: '保守' },
+                                            { value: 'standard', label: '标准' },
+                                            { value: 'aggressive', label: '激进' },
+                                        ]}
+                                    />
+                                </SettingsRow>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </SettingsGroup>
+            )}
+            <SettingsGroup title="资料库">
             <SettingsRow label="刷新音乐库" description="重新扫描音乐文件夹并更新元数据">
                 <button
                     onClick={() => { void handleRefreshMusicLibrary().catch(console.error); }}
@@ -74,6 +130,7 @@ export default function GeneralSettingsSection() {
                     {isRefreshingVideo ? '刷新中…' : '刷新'}
                 </button>
             </SettingsRow>
-        </SettingsGroup>
+            </SettingsGroup>
+        </>
     );
 }

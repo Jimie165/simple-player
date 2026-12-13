@@ -2,6 +2,8 @@ use crate::DbState;
 use crate::modules::database::SongRepo;
 use crate::modules::library::LyricsData;
 use crate::modules::library::SongMetadata;
+use crate::modules::player::automix_analyzer::AutoMixAnalyzerState;
+use crate::modules::player::mix_clock::MixPlanInput;
 use crate::modules::player::{AudioOutputInfo, AudioOutputState, AudioState, PlaybackSnapshot};
 use crate::utils::path::normalize_db_path;
 use std::path::Path;
@@ -129,4 +131,70 @@ pub fn set_audio_output(
     device: Option<String>,
 ) -> Result<(), String> {
     state.set_output_preference(device)
+}
+
+#[tauri::command]
+pub fn set_automix_enabled(state: State<'_, AudioState>, enabled: bool) {
+    state.set_automix_enabled(enabled);
+}
+
+#[tauri::command]
+pub fn queue_next_audio(
+    state: State<'_, AudioState>,
+    session_id: u64,
+    token: String,
+    path: Option<String>,
+    metadata: Option<SongMetadata>,
+) -> Result<bool, String> {
+    state.queue_next(session_id, token, path, metadata)
+}
+
+#[tauri::command]
+pub async fn set_automix_plan(
+    app: tauri::AppHandle,
+    session_id: u64,
+    token: String,
+    plan: MixPlanInput,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        app.state::<AudioState>()
+            .set_automix_plan(session_id, token, plan)
+    })
+    .await
+    .map_err(|e| format!("混音准备任务失败: {e}"))?
+}
+
+#[tauri::command]
+pub fn confirm_audio_advance(state: State<'_, AudioState>, session_id: u64, token: String) -> bool {
+    state.confirm_advance(session_id, token)
+}
+
+#[tauri::command]
+pub async fn analyze_automix_track(
+    app: tauri::AppHandle,
+    _state: State<'_, AutoMixAnalyzerState>,
+    path: String,
+    duration: f64,
+    role: String,
+    request_id: u64,
+    cache_only: bool,
+) -> Result<Option<serde_json::Value>, String> {
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app_handle.state::<AutoMixAnalyzerState>();
+        state.analyze_track(&app_handle, path, duration, role, request_id, cache_only)
+    })
+    .await
+    .map_err(|e| format!("音频分析任务失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn cancel_automix_analysis(
+    state: State<'_, AutoMixAnalyzerState>,
+    request_id: u64,
+) -> Result<(), String> {
+    state.cancel_analysis(request_id);
+    Ok(())
 }

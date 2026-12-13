@@ -14,7 +14,7 @@ import {
 
 const RENDER_SCALE = 0.75;
 const FLOW_SPEED = 0.2;
-const ARTWORK_TRANSITION_MS = 500;
+const ARTWORK_TRANSITION_MS = 1600;
 const MATERIAL_SIZE = 128;
 
 const MESH_VERTEX_SHADER = `
@@ -177,7 +177,7 @@ interface MeshState {
     alpha: number;
 }
 
-const easeInOutSine = (value: number) => -(Math.cos(Math.PI * value) - 1) / 2;
+const easeOutCubic = (value: number) => 1 - (1 - value) ** 3;
 
 function compileProgram(
     gl: WebGLRenderingContext,
@@ -511,7 +511,7 @@ export class FluidRenderer {
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        gl.uniform1f(program.uniforms.u_alpha, easeInOutSine(state.alpha));
+        gl.uniform1f(program.uniforms.u_alpha, easeOutCubic(state.alpha));
 
         const pointAttributeNames = ['a_p0', 'a_p1', 'a_p2', 'a_p3'] as const;
         for (let index = 0; index < 4; index += 1) {

@@ -1,21 +1,32 @@
+import { useState } from 'react';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import CoverImage from '@/components/common/CoverImage';
 import type { SongMetadata } from '@/types';
+import type { CoverArtwork } from '@/features/player/now-playing/hooks/useCoverBackground';
 
 export function NowPlayingCover({
     metadata,
-    bgImageSrc,
+    artwork,
     coverScale,
     isPlaying,
     compact,
 }: {
     metadata: SongMetadata | null;
-    bgImageSrc: string | null;
+    artwork: CoverArtwork;
     coverScale: number;
     isPlaying: boolean;
     compact?: boolean;
 }) {
+    const [cover, setCover] = useState({ src: artwork.src, previous: null as string | null });
+    if (cover.src !== artwork.src) {
+        const base = cover.previous ?? cover.src;
+        setCover({
+            src: artwork.src,
+            previous: artwork.crossfade && artwork.src && base !== artwork.src ? base : null,
+        });
+    }
+
     return (
         <motion.div
             layoutId="player-cover"
@@ -24,7 +35,7 @@ export function NowPlayingCover({
         >
             <motion.div
                 className={clsx(
-                    "w-full h-full overflow-hidden bg-white/5",
+                    "relative w-full h-full overflow-hidden bg-white/5",
                     compact ? "rounded-[8px]" : "rounded-[12px] md:rounded-[18px]"
                 )}
                 animate={{
@@ -35,12 +46,31 @@ export function NowPlayingCover({
                 }}
                 transition={{ type: "spring", stiffness: 200, damping: 24, mass: 1 }}
             >
-                {bgImageSrc ? (
-                    <img
-                        src={bgImageSrc}
-                        className="w-full h-full object-cover"
-                        alt={metadata?.title || "Cover"}
-                    />
+                {cover.src ? (
+                    (cover.previous ? [cover.previous, cover.src] : [cover.src]).map((src) => {
+                        const previous = src === cover.previous;
+                        const fading = !previous && cover.previous !== null;
+                        return (
+                            <img
+                                key={src}
+                                src={src}
+                                className={clsx(
+                                    'absolute inset-0 w-full h-full object-cover',
+                                    fading && 'smart-mix-cover-in',
+                                )}
+                                alt={previous ? '' : metadata?.title || "Cover"}
+                                aria-hidden={previous || undefined}
+                                onAnimationEnd={
+                                    fading
+                                        ? () =>
+                                              setCover((current) =>
+                                                  current === cover ? { ...current, previous: null } : current,
+                                              )
+                                        : undefined
+                                }
+                            />
+                        );
+                    })
                 ) : (
                     <CoverImage
                         song={metadata}

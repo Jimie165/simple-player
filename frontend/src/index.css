@@ -1008,6 +1008,50 @@ body {
   animation-name: playback-loading-segment-next;
 }
 
+@keyframes smart-mix-shine {
+  from {
+    mask-position: -6.2em 0;
+  }
+  to {
+    mask-position: 5.8em 0;
+  }
+}
+
+.smart-mix-shine {
+  position: absolute;
+  inset: -0.5em;
+  padding: 0.5em;
+  color: #fff;
+  text-shadow: 0 0 0.35em rgb(255 255 255 / 0.55);
+  mask-image: linear-gradient(90deg, transparent, #000 1em, #000 5em, transparent 6.7em);
+  mask-size: 6.7em 100%;
+  mask-repeat: no-repeat;
+  mask-position: -6.7em 0;
+  animation: smart-mix-shine 2.8s linear 0.75s infinite paused;
+}
+
+.smart-mix-shine[data-active='true'] {
+  animation-play-state: running;
+}
+
+.base-layer-paused .smart-mix-shine {
+  animation-play-state: paused;
+}
+
+@keyframes smart-mix-cover-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.smart-mix-cover-in {
+  opacity: 0;
+  animation: smart-mix-cover-in 2s ease-in-out 0.45s forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-surface { animation: none; }
   .playback-progress-loading-segment {
@@ -1016,4 +1060,9 @@ body {
     width: 40%;
   }
   .playback-progress-loading-segment-next { display: none; }
+  .smart-mix-shine { animation: none; }
+  .smart-mix-cover-in {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+  }
 }

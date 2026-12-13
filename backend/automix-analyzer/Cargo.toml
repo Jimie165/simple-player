@@ -1,0 +1,17 @@
+[package]
+name = "automix-analyzer"
+version = "0.1.0"
+edition = "2024"
+description = "Audio analysis sidecar for AutoMix beat and vocal activity inference."
+
+[dependencies]
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+rodio = { version = "0.23.0", features = ["symphonia-all"] }
+rubato = "5.1.1"
+realfft = "3.5.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["directml"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Threading"] }

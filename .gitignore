@@ -64,5 +64,14 @@ desktop.ini
 *.cache
 .cache/
 
+# AutoMix large model binaries
+backend/tauri/resources/automix/*.onnx
+backend/tauri/resources/automix/*.bin
+backend/tauri/resources/automix/*.dll
+backend/tauri/resources/automix/*.dylib
+backend/tauri/resources/automix/*.so
+backend/tauri/resources/automix/automix-analyzer
+backend/tauri/resources/automix/automix-analyzer.exe
+
 # Agents
 AGENTS.md

@@ -157,6 +157,7 @@ export interface RecentItem {
 
 // 播放模式
 export type RepeatMode = 'off' | 'all' | 'one';
+export type AutoMixMode = 'conservative' | 'standard' | 'aggressive';
 
 export type MediaKind = 'audio' | 'video' | null;
 export type PlaybackStatus = 'idle' | 'playing' | 'paused' | 'ended';
@@ -169,6 +170,22 @@ export interface PlaybackSnapshot {
     position: number;
     duration: number | null;
     volume: number;
+    playback_rate?: number;
+    mixing?: boolean;
+}
+
+export interface AudioAdvancedEvent {
+    session_id: number;
+    previous_session: number;
+    token: string;
+    status: PlaybackStatus;
+    path: string | null;
+    position: number;
+    duration: number | null;
+    volume: number;
+    playback_rate?: number;
+    mixing: boolean;
+    metadata?: SongMetadata | null;
 }
 
 // 页面 ID

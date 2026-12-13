@@ -1,57 +1,45 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getAppDataDir, getAppCacheDir } from '@/utils/mediaPath';
 import type { BackendLyricsData, LyricsDocument, PlaybackSnapshot, SongMetadata } from '@/types';
+import type { MixPlan, TrackAnalysis } from '@/features/player/automix/types';
 import { parseLyrics } from '@/utils/lyrics/parseLyrics';
+
+async function resolveMetadataCoverPath(metadata?: SongMetadata): Promise<SongMetadata | undefined> {
+    if (!metadata?.cover_path) return metadata;
+    const isUrl = metadata.cover_path.includes('://');
+    const isAbsolutePath = metadata.cover_path.includes(':') || metadata.cover_path.startsWith('/');
+    const isWindows = navigator.userAgent.toLowerCase().includes('windows');
+
+    if (!isUrl && !isAbsolutePath) {
+        const baseDir = metadata.cover_path.startsWith('cache/')
+            ? await getAppCacheDir()
+            : await getAppDataDir();
+        if (isWindows) {
+            const normalizedDir = baseDir.replace(/\//g, '\\').replace(/\\$/, '');
+            const normalizedPath = metadata.cover_path.replace(/\//g, '\\').replace(/^\\/, '');
+            return { ...metadata, cover_path: `${normalizedDir}\\${normalizedPath}` };
+        }
+        const normalizedDir = baseDir.replace(/\\/g, '/').replace(/\/$/, '');
+        const normalizedPath = metadata.cover_path.replace(/\\/g, '/').replace(/^\//, '');
+        return { ...metadata, cover_path: `${normalizedDir}/${normalizedPath}` };
+    }
+    if (isAbsolutePath && isWindows) {
+        return { ...metadata, cover_path: metadata.cover_path.replace(/\//g, '\\') };
+    }
+    return metadata;
+}
 
 export const audioService = {
     // 播放音频 (带元数据用于更新 SMTC)
     play: async (path: string, metadata?: SongMetadata) => {
-        // 解析 cover_path 为绝对路径，以便后端 SMTC 可以读取
-        let resolvedMetadata = metadata;
-        if (metadata?.cover_path) {
-            // Check if path is absolute or URL
-            const isUrl = metadata.cover_path.includes('://');
-            // Basic check for Windows drive letter (e.g. C:) or Unix root (/)
-            const isAbsolutePath = metadata.cover_path.includes(':') || metadata.cover_path.startsWith('/');
-
-            // Determine if we are on Windows
-            const isWindows = navigator.userAgent.toLowerCase().includes('windows');
-
-            if (!isUrl && !isAbsolutePath) {
-                // It's a relative path (e.g. cache/covers/...)
-                // Use cache directory for cache/ paths, otherwise use appData
-                let baseDir: string;
-                if (metadata.cover_path.startsWith('cache/')) {
-                    baseDir = await getAppCacheDir();
-                } else {
-                    baseDir = await getAppDataDir();
-                }
-
-                if (isWindows) {
-                    // Windows: Use backslashes
-                    const normalizedDir = baseDir.replace(/\//g, '\\').replace(/\\$/, '');
-                    const normalizedPath = metadata.cover_path.replace(/\//g, '\\').replace(/^\\/, '');
-                    const fullCoverPath = `${normalizedDir}\\${normalizedPath}`;
-                    resolvedMetadata = { ...metadata, cover_path: fullCoverPath };
-                } else {
-                    // Unix: Use forward slashes
-                    const normalizedDir = baseDir.replace(/\\/g, '/').replace(/\/$/, '');
-                    const normalizedPath = metadata.cover_path.replace(/\\/g, '/').replace(/^\//, '');
-                    const fullCoverPath = `${normalizedDir}/${normalizedPath}`;
-                    resolvedMetadata = { ...metadata, cover_path: fullCoverPath };
-                }
-            } else if (isAbsolutePath && isWindows) {
-                // Ensure absolute paths on Windows use backslashes
-                const fixedPath = metadata.cover_path.replace(/\//g, '\\');
-                resolvedMetadata = { ...metadata, cover_path: fixedPath };
-            }
-        }
+        const resolvedMetadata = await resolveMetadataCoverPath(metadata);
         return invoke<PlaybackSnapshot>('play_audio', { path, metadata: resolvedMetadata });
     },
 
     load: async (path: string, metadata?: SongMetadata) => {
         const requestId = await invoke<number>('begin_audio_load');
-        return invoke<PlaybackSnapshot>('load_audio', { path, metadata, requestId });
+        const resolvedMetadata = await resolveMetadataCoverPath(metadata);
+        return invoke<PlaybackSnapshot>('load_audio', { path, metadata: resolvedMetadata, requestId });
     },
 
     pause: async (): Promise<PlaybackSnapshot> => invoke('pause_audio'),
@@ -96,6 +84,48 @@ export const audioService = {
 
     setReactiveBackgroundEnabled: async (enabled: boolean): Promise<void> =>
         invoke('set_reactive_background_enabled', { enabled }),
+
+    setAutoMixEnabled: async (enabled: boolean): Promise<void> =>
+        invoke('set_automix_enabled', { enabled }),
+
+    queueNext: async (
+        sessionId: number,
+        token: string,
+        path: string | null,
+        metadata?: SongMetadata,
+    ): Promise<boolean> => {
+        const resolvedMetadata = await resolveMetadataCoverPath(metadata);
+        return invoke<boolean>('queue_next_audio', {
+            sessionId,
+            token,
+            path,
+            metadata: resolvedMetadata ?? null,
+        });
+    },
+
+    setAutoMixPlan: async (sessionId: number, token: string, plan: MixPlan): Promise<boolean> =>
+        invoke<boolean>('set_automix_plan', { sessionId, token, plan }),
+
+    confirmAdvance: async (sessionId: number, token: string): Promise<boolean> =>
+        invoke<boolean>('confirm_audio_advance', { sessionId, token }),
+
+    analyzeAutoMixTrack: async (
+        path: string,
+        duration: number,
+        role: 'head' | 'tail',
+        requestId: number,
+        cacheOnly = false,
+    ): Promise<TrackAnalysis | null> =>
+        invoke<TrackAnalysis | null>('analyze_automix_track', {
+            path,
+            duration,
+            role,
+            requestId,
+            cacheOnly,
+        }),
+
+    cancelAutoMixAnalysis: async (requestId: number): Promise<void> =>
+        invoke('cancel_automix_analysis', { requestId }),
 };
 
 export interface AudioOutputInfo {

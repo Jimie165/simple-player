@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { LyricsDocument, MediaKind, PlaybackSnapshot, RepeatMode, SongMetadata } from '@/types/index';
+import type { AutoMixMode, LyricsDocument, MediaKind, PlaybackSnapshot, RepeatMode, SongMetadata } from '@/types/index';
 import { audioService } from '@/services/audioService';
 
 // 1. 确保接口里定义了所有属性和方法
@@ -25,12 +25,23 @@ interface PlayerState {
 
     isShuffling: boolean;      // 随机状态
     repeatMode: RepeatMode;    // 循环模式
+    autoMixEnabled: boolean;
+    autoMixMode: AutoMixMode;
+    playbackRate: number;
+    mixing: boolean;
+    autoMixTransitionSessionId: number | null;
+    setAutoMixEnabled: (enabled: boolean) => void;
+    setAutoMixMode: (mode: AutoMixMode) => void;
 
     // Setter 方法
     setVolume: (volume: number) => void;
     setMetadata: (metadata: SongMetadata | null) => void;
     setPlaybackTime: (time: number) => void;
-    setPlaybackSnapshot: (snapshot: PlaybackSnapshot, metadata?: SongMetadata) => void;
+    setPlaybackSnapshot: (
+        snapshot: PlaybackSnapshot,
+        metadata?: SongMetadata,
+        options?: { autoMixAdvance?: boolean },
+    ) => void;
     setMediaKind: (kind: MediaKind) => void;
     setSeeking: (seeking: boolean) => void;
     resetPlaybackClock: (path?: string | null) => void;
@@ -96,6 +107,13 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
     mediaKind: null,
     isShuffling: false,
     repeatMode: 'off',
+    autoMixEnabled: false,
+    autoMixMode: 'standard',
+    playbackRate: 1,
+    mixing: false,
+    autoMixTransitionSessionId: null,
+    setAutoMixEnabled: (autoMixEnabled) => set({ autoMixEnabled }),
+    setAutoMixMode: (autoMixMode) => set({ autoMixMode }),
     isQueueOpen: false,
     isLyricsOpen: false,
     lyricsStatus: 'idle',
@@ -114,7 +132,7 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
     setPlaybackTime: (time) => set(state => state.audioLoadingCount > 0 && !state.isSeeking ? state : ({
         currentTime: Number.isFinite(time) ? Math.max(0, time) : 0,
     })),
-    setPlaybackSnapshot: (snapshot, metadata) => set((state) => {
+    setPlaybackSnapshot: (snapshot, metadata, options) => set((state) => {
         // The previous native session can still report positions while its replacement loads.
         if (state.audioLoadingCount > 0) return state;
         if (state.audioRetryPosition !== null && snapshot.session_id === state.playbackSessionId) return state;
@@ -132,6 +150,12 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
             return state;
         }
 
+        const autoMixTransitionSessionId = options?.autoMixAdvance
+            ? snapshot.session_id
+            : snapshot.session_id !== state.playbackSessionId
+                ? null
+                : state.autoMixTransitionSessionId;
+
         return {
             ...(metadata ? { metadata } : {}),
             isPlaying: snapshot.status === 'playing' && !snapshot.output_unavailable,
@@ -146,6 +170,9 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
                 : state.playbackRevision,
             playbackSessionId: snapshot.session_id,
             audioRetryPosition: null,
+            playbackRate: snapshot.playback_rate ?? 1,
+            mixing: snapshot.mixing ?? false,
+            autoMixTransitionSessionId,
         };
     }),
     setMediaKind: (mediaKind) => set({ mediaKind }),
@@ -276,6 +303,8 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
         volume: state.volume,
         isShuffling: state.isShuffling,
         repeatMode: state.repeatMode,
+        autoMixEnabled: state.autoMixEnabled,
+        autoMixMode: state.autoMixMode,
         // Don't persist isVideoMode, always start closed
     }),
     // Ignore the queue visibility saved by older versions; each app session starts closed.
@@ -294,6 +323,9 @@ export const usePlayerStore = create<PlayerState>()(persist((set, get) => ({
         if (state) {
             void audioService.setVolume(state.volume / 100).catch((restoreError) => {
                 console.error('Failed to restore audio volume', restoreError);
+            });
+            void audioService.setAutoMixEnabled(state.autoMixEnabled).catch((restoreError) => {
+                console.error('Failed to restore automix setting', restoreError);
             });
         }
     },

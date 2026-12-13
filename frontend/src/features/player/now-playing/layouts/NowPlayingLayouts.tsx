@@ -2,6 +2,7 @@ import type { CSSProperties, RefObject } from 'react';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import type { SongMetadata, LyricsDocument } from '@/types';
+import type { CoverArtwork } from '@/features/player/now-playing/hooks/useCoverBackground';
 import type { ViewState } from '@/store/useNavigationStore';
 import NowPlayingControlsSection, {
     NowPlayingNarrowBottomControls,
@@ -15,7 +16,7 @@ import type { SidePanel } from '@/features/player/now-playing/shared/types';
 
 interface BaseLayoutProps {
     metadata: SongMetadata | null;
-    bgImageSrc: string | null;
+    bgArtwork: CoverArtwork;
     coverScale: number;
     isPlaying: boolean;
     isShuffling: boolean;
@@ -51,7 +52,7 @@ interface BaseLayoutProps {
 
 export function NowPlayingNarrowPanelLayout({
     metadata,
-    bgImageSrc,
+    bgArtwork,
     coverScale,
     isPlaying,
     isShuffling,
@@ -115,7 +116,7 @@ export function NowPlayingNarrowPanelLayout({
             <div className="flex items-center gap-3 shrink-0 pt-1 pb-2">
                 <NowPlayingCover
                     metadata={metadata}
-                    bgImageSrc={bgImageSrc}
+                    artwork={bgArtwork}
                     coverScale={coverScale}
                     isPlaying={isPlaying}
                     compact
@@ -205,7 +206,7 @@ export function NowPlayingNarrowPanelLayout({
 
 export function NowPlayingStandardLayout({
     metadata,
-    bgImageSrc,
+    bgArtwork,
     coverScale,
     isPlaying,
     isShuffling,
@@ -281,7 +282,7 @@ export function NowPlayingStandardLayout({
                             />
                             <NowPlayingCover
                                 metadata={metadata}
-                                bgImageSrc={bgImageSrc}
+                                artwork={bgArtwork}
                                 coverScale={coverScale}
                                 isPlaying={isPlaying}
                             />

@@ -3,7 +3,7 @@ type Rgb = readonly [number, number, number];
 const RENDER_SCALE = 0.5;
 const FRAME_INTERVAL_MS = 1000 / 30;
 const FLOW_SPEED = 0.8;
-const PALETTE_TRANSITION_MS = 1000;
+const PALETTE_TRANSITION_MS = 1600;
 const COLOR_COUNT = 4;
 
 const DEFAULT_COLORS: readonly Rgb[] = [
@@ -433,7 +433,7 @@ export class IsolationRenderer {
             this.paletteTransitionElapsed + elapsed,
         );
         const progress = this.paletteTransitionElapsed / PALETTE_TRANSITION_MS;
-        const eased = progress * progress * (3 - 2 * progress);
+        const eased = 1 - (1 - progress) ** 3;
         for (let index = 0; index < this.colors.length; index += 1) {
             this.colors[index] = mix(this.fromColors[index], this.toColors[index], eased);
         }

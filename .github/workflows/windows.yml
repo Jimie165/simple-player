@@ -70,10 +70,38 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "$binary failed to run." }
           }
 
+      - uses: actions/cache@v6.1.0
+        id: automix-deps
+        with:
+          path: |
+            backend/tauri/resources/automix/beat_this.onnx
+            backend/tauri/resources/automix/mel-filterbank.bin
+            backend/tauri/resources/automix/UVR-MDX-NET-Voc_FT.onnx
+            backend/tauri/resources/automix/onnxruntime.dll
+            backend/tauri/resources/automix/onnxruntime_providers_shared.dll
+            backend/tauri/resources/automix/DirectML.dll
+          key: windows-x86_64-automix-deps-${{ hashFiles('scripts/setup-automix-deps.mjs', 'scripts/automix-fp16.py') }}-v1
+
+      - name: Setup uv for AutoMix model conversion
+        if: steps.automix-deps.outputs.cache-hit != 'true'
+        uses: astral-sh/setup-uv@v6
+
+      - name: Prepare AutoMix dependencies
+        if: steps.automix-deps.outputs.cache-hit != 'true'
+        run: pnpm automix:deps
+
+      - name: Verify AutoMix dependencies
+        run: node scripts/setup-automix-deps.mjs --check
+
       - name: Check frontend
         run: pnpm lint
       - name: Compile Windows application once
         run: pnpm build --no-bundle
+      - name: Verify AutoMix analyzer binary
+        run: |
+          if (-not (Test-Path -LiteralPath 'backend/tauri/resources/automix/automix-analyzer.exe')) {
+            throw 'Missing backend/tauri/resources/automix/automix-analyzer.exe'
+          }
       - name: Test Rust using release dependencies
         run: cargo test --manifest-path backend/Cargo.toml --release --locked
 
@@ -81,10 +109,26 @@ jobs:
         run: |
           $version = (Get-Content 'backend/tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
           $portableDir = Join-Path $env:RUNNER_TEMP 'Simple-Player-portable'
-          New-Item -ItemType Directory -Path $portableDir | Out-Null
+          $automixTarget = Join-Path $portableDir 'resources/automix'
+          New-Item -ItemType Directory -Force -Path $portableDir, $automixTarget | Out-Null
           Copy-Item -LiteralPath 'backend/target/release/Simple Player.exe' -Destination $portableDir
           foreach ($binary in @('ffmpeg', 'ffprobe')) {
             Copy-Item -LiteralPath "backend/tauri/binaries/$binary-x86_64-pc-windows-msvc.exe" -Destination (Join-Path $portableDir "$binary.exe")
+          }
+          foreach ($automixFile in @(
+            'automix-analyzer.exe',
+            'beat_this.onnx',
+            'mel-filterbank.bin',
+            'UVR-MDX-NET-Voc_FT.onnx',
+            'onnxruntime.dll',
+            'onnxruntime_providers_shared.dll',
+            'DirectML.dll'
+          )) {
+            $source = Join-Path 'backend/tauri/resources/automix' $automixFile
+            if (-not (Test-Path -LiteralPath $source)) {
+              throw "Missing AutoMix portable resource: $source"
+            }
+            Copy-Item -LiteralPath $source -Destination (Join-Path $automixTarget $automixFile)
           }
           Compress-Archive -Path "$portableDir/*" -DestinationPath "Simple-Player_${version}_windows-x86_64_portable.zip"
 

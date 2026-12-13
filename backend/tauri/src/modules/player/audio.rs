@@ -1,13 +1,10 @@
 use cpal::traits::{DeviceTrait, HostTrait};
-use rodio::{
-    ChannelCount, Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, SampleRate, Source,
-    source::SeekError,
-};
+use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player};
 use serde::Serialize;
-use std::fs::File;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
+    mpsc,
 };
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,6 +12,12 @@ use tauri::{AppHandle, Emitter};
 #[cfg(target_os = "windows")]
 use windows::Win32::Foundation::HWND;
 
+use super::mix_clock::{MixClock, MixPlanInput};
+use super::mixer::{
+    DeckAudioState, DeckHandle, DecoderControl, DualDeckMixerSource, MIXER_COMMAND_CAPACITY,
+    MixerCommand, MixerCommandKind, MixerCommandSender, MixerSharedState, mixer_command_channel,
+    spawn_deck_decoder,
+};
 use super::smtc;
 use crate::modules::library::SongMetadata;
 
@@ -36,68 +39,23 @@ pub struct PlaybackSnapshot {
     pub duration: Option<f32>,
     pub volume: f32,
     pub output_unavailable: bool,
+    pub playback_rate: f64,
+    pub mixing: bool,
 }
 
-struct LowFrequencySource<S> {
-    input: S,
-    analysis: super::reactive::AnalysisInput,
-    channel_count: u16,
-    channel_index: u16,
-    frame: [f32; 2],
-}
-
-impl<S: Source> LowFrequencySource<S> {
-    fn new(input: S, level: Arc<super::reactive::ReactiveState>) -> Self {
-        Self {
-            analysis: super::reactive::AnalysisInput::new(input.sample_rate().get(), level),
-            channel_count: input.channels().get(),
-            input,
-            channel_index: 0,
-            frame: [0.0; 2],
-        }
-    }
-}
-
-impl<S: Source> Iterator for LowFrequencySource<S> {
-    type Item = f32;
-    fn next(&mut self) -> Option<Self::Item> {
-        let sample = self.input.next()?;
-        // Keep front L/R separate: averaging before analysis cancels anti-phase bass.
-        if self.channel_index < 2 {
-            self.frame[self.channel_index as usize] = sample;
-        }
-        self.channel_index += 1;
-        if self.channel_index >= self.channel_count {
-            if self.channel_count == 1 {
-                self.frame[1] = self.frame[0];
-            }
-            self.analysis.push(self.frame);
-            self.channel_index = 0;
-        }
-        Some(sample)
-    }
-}
-
-impl<S: Source> Source for LowFrequencySource<S> {
-    fn current_span_len(&self) -> Option<usize> {
-        self.input.current_span_len()
-    }
-    fn channels(&self) -> ChannelCount {
-        self.input.channels()
-    }
-    fn sample_rate(&self) -> SampleRate {
-        self.input.sample_rate()
-    }
-    fn total_duration(&self) -> Option<Duration> {
-        self.input.total_duration()
-    }
-    fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
-        self.input.try_seek(position)?;
-        self.channel_index = 0;
-        self.frame = [0.0; 2];
-        self.analysis.reset();
-        Ok(())
-    }
+#[derive(Clone, Serialize)]
+pub struct AudioAdvancedEvent {
+    pub session_id: u64,
+    pub previous_session: u64,
+    pub token: String,
+    pub status: PlaybackStatus,
+    pub path: Option<String>,
+    pub position: f32,
+    pub duration: Option<f32>,
+    pub volume: f32,
+    pub playback_rate: f64,
+    pub mixing: bool,
+    pub metadata: Option<SongMetadata>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -163,6 +121,110 @@ struct PlaybackHandle {
     path: String,
     metadata: Option<SongMetadata>,
     session_id: u64,
+    token: Option<String>,
+    shared: Arc<MixerSharedState>,
+    cmd_tx: MixerCommandSender,
+    current_deck: DeckHandle,
+    next_deck: Option<DeckHandle>,
+    retiring_deck: Option<DeckHandle>,
+}
+
+impl PlaybackHandle {
+    fn cancel_outgoing_plan(&mut self) -> Option<Arc<MixClock>> {
+        if !self.current_deck.clock.as_ref().is_some_and(|c| c.outgoing) {
+            return None;
+        }
+        let (tx, rx) = mpsc::channel();
+        let cont = if self
+            .current_deck
+            .control_tx
+            .send(DecoderControl::CancelMixPlan { reply: tx })
+            .is_ok()
+        {
+            rx.recv_timeout(Duration::from_millis(500)).ok().flatten()
+        } else {
+            None
+        };
+        self.current_deck.clock = cont.clone();
+        cont
+    }
+
+    fn drop_incoming_clock(&mut self) {
+        let Some(next) = self.next_deck.as_mut() else {
+            return;
+        };
+        if next.clock.is_none() {
+            return;
+        }
+        if !self.cmd_tx.can_accept(MixerCommandKind::ResetNext) {
+            eprintln!("[automix] Mixer command queue full; deferring next deck reset");
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        if next
+            .control_tx
+            .send(DecoderControl::Seek {
+                position: 0.0,
+                clock: None,
+                reply: tx,
+            })
+            .is_ok()
+            && let Ok(Ok((consumer, output_start))) = rx.recv_timeout(Duration::from_secs(1))
+        {
+            if self
+                .cmd_tx
+                .push(MixerCommand::ResetNext {
+                    status: next.status.clone(),
+                    consumer,
+                    output_start,
+                })
+                .is_ok()
+            {
+                next.clock = None;
+            } else {
+                eprintln!("[automix] Mixer command queue full; failed to reset next deck");
+            }
+        }
+    }
+
+    fn try_install_mix_plan(
+        &mut self,
+        clock_a: Arc<MixClock>,
+        incoming_gain: f32,
+        next_consumer: rtrb::Consumer<f32>,
+        next_status: Arc<super::mixer::DeckStatus>,
+        next_clock: Arc<MixClock>,
+        next_output_start: f64,
+    ) -> Result<(), String> {
+        if self
+            .cmd_tx
+            .push(MixerCommand::InstallMixPlan {
+                clock_a: clock_a.clone(),
+                incoming_gain,
+                next_consumer,
+                next_status,
+                next_clock: next_clock.clone(),
+                next_output_start,
+            })
+            .is_err()
+        {
+            return Err("混音命令队列已满，无法安装混音计划".to_string());
+        }
+        if self
+            .current_deck
+            .control_tx
+            .send(DecoderControl::SetClock(clock_a.clone()))
+            .is_err()
+        {
+            let _ = self.cmd_tx.push(MixerCommand::CancelUnstartedPlan(None));
+            return Err("音频解码器已停止".to_string());
+        }
+        self.current_deck.clock = Some(clock_a);
+        if let Some(next_handle) = self.next_deck.as_mut() {
+            next_handle.clock = Some(next_clock);
+        }
+        Ok(())
+    }
 }
 
 fn snapshot_from_parts(
@@ -180,11 +242,14 @@ fn snapshot_from_parts(
             duration: None,
             volume,
             output_unavailable: false,
+            playback_rate: 1.0,
+            mixing: false,
         };
     };
 
-    let position = handle.player.get_pos().as_secs_f32();
-    let status = if handle.player.empty() {
+    let position = handle.shared.position();
+    let ended = handle.shared.ended.load(Ordering::Acquire) || handle.player.empty();
+    let status = if ended {
         PlaybackStatus::Ended
     } else if handle.player.is_paused() {
         PlaybackStatus::Paused
@@ -200,6 +265,8 @@ fn snapshot_from_parts(
         duration: handle.metadata.as_ref().map(|meta| meta.duration as f32),
         volume,
         output_unavailable: handle.stream_error.load(Ordering::SeqCst),
+        playback_rate: handle.shared.playback_rate(),
+        mixing: handle.shared.mixing.load(Ordering::Relaxed),
     }
 }
 
@@ -211,6 +278,7 @@ pub struct AudioState {
     output_preference: Arc<Mutex<OutputPreference>>,
     active_device_name: Arc<Mutex<Option<String>>>,
     reactive_background_enabled: Arc<AtomicBool>,
+    auto_mix_enabled: Arc<AtomicBool>,
     low_frequency_level: Arc<super::reactive::ReactiveState>,
     #[allow(dead_code)]
     app_handle: Arc<Mutex<Option<AppHandle>>>,
@@ -230,6 +298,7 @@ impl AudioState {
             output_preference: Arc::new(Mutex::new(OutputPreference::SystemDefault)),
             active_device_name: Arc::new(Mutex::new(None)),
             reactive_background_enabled: low_frequency_level.enabled.clone(),
+            auto_mix_enabled: Arc::new(AtomicBool::new(false)),
             low_frequency_level,
             app_handle: Arc::new(Mutex::new(None)),
         }
@@ -274,6 +343,7 @@ impl AudioState {
             &self.output_preference,
             &self.active_device_name,
             &self.low_frequency_level,
+            &self.auto_mix_enabled,
             path.clone(),
             metadata.clone(),
             autoplay,
@@ -309,6 +379,7 @@ impl AudioState {
                 self.active_device_name.clone(),
                 self.reactive_background_enabled.clone(),
                 self.low_frequency_level.clone(),
+                self.auto_mix_enabled.clone(),
                 app_handle.clone(),
                 monitor_stop.clone(),
             );
@@ -330,23 +401,20 @@ impl AudioState {
         preference: &Arc<Mutex<OutputPreference>>,
         active_device_name: &Arc<Mutex<Option<String>>>,
         low_frequency_level: &Arc<super::reactive::ReactiveState>,
+        auto_mix_enabled: &Arc<AtomicBool>,
         path: String,
         metadata: Option<SongMetadata>,
         autoplay: bool,
         start_position: f32,
         session_id: u64,
     ) -> Result<PlaybackHandle, String> {
-        let file = File::open(&path).map_err(|e| {
+        std::fs::File::open(&path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                // Stable error code for the frontend; OS messages are localized.
                 "AUDIO_FILE_NOT_FOUND".to_string()
             } else {
-                format!("Failed to open audio file: {}", e)
+                format!("Failed to open audio file: {e}")
             }
         })?;
-        let source =
-            Decoder::try_from(file).map_err(|e| format!("Failed to decode audio file: {}", e))?;
-
         let stream_error = Arc::new(AtomicBool::new(false));
         let pref_snapshot = preference.lock().unwrap().clone();
         let (mut stream, picked_name, fell_back_to_default, output_device_id) =
@@ -363,25 +431,63 @@ impl AudioState {
         stream.log_on_drop(false);
         *active_device_name.lock().unwrap() = picked_name;
 
+        let sample_rate = stream.config().sample_rate().get();
+        let start_pos = start_position.max(0.0) as f64;
+        let (consumer, status, control_tx, join_handle) = spawn_deck_decoder(
+            path.clone(),
+            sample_rate,
+            start_pos,
+            auto_mix_enabled.clone(),
+            None,
+        )?;
+
+        let shared = Arc::new(MixerSharedState::new(
+            sample_rate,
+            session_id,
+            path.clone(),
+            metadata.clone(),
+            start_position,
+            auto_mix_enabled.load(Ordering::Relaxed),
+        ));
+        let (cmd_tx, cmd_rx) = mixer_command_channel(MIXER_COMMAND_CAPACITY);
+        let initial_deck = DeckAudioState::new(
+            consumer,
+            status.clone(),
+            sample_rate,
+            start_pos,
+            session_id,
+            None,
+            path.clone(),
+            metadata.clone(),
+        );
+        let analysis =
+            super::reactive::AnalysisInput::new(sample_rate, low_frequency_level.clone());
+        let mixer_source =
+            DualDeckMixerSource::new(sample_rate, cmd_rx, shared.clone(), analysis, initial_deck);
+
         let player = Arc::new(Player::connect_new(stream.mixer()));
         if !autoplay {
             player.pause();
         }
         player.set_volume(*volume.lock().unwrap());
-        player.append(LowFrequencySource::new(source, low_frequency_level.clone()));
-
-        if start_position > 0.0 {
-            let position = Duration::from_secs_f32(start_position.max(0.0));
-            if let Err(err) = player.try_seek(position) {
-                eprintln!("Failed to restore audio position after output change: {err}");
-            }
-        }
+        player.append(mixer_source);
 
         if autoplay {
             player.play();
         } else {
             player.pause();
         }
+
+        let current_deck = DeckHandle {
+            session_id,
+            token: None,
+            path: path.clone(),
+            metadata: metadata.clone(),
+            clock: None,
+            status,
+            control_tx,
+            join_handle: Some(join_handle),
+        };
 
         Ok(PlaybackHandle {
             _stream: stream,
@@ -392,6 +498,12 @@ impl AudioState {
             path,
             metadata,
             session_id,
+            token: None,
+            shared,
+            cmd_tx,
+            current_deck,
+            next_deck: None,
+            retiring_deck: None,
         })
     }
 
@@ -521,21 +633,24 @@ impl AudioState {
         active_device_name: Arc<Mutex<Option<String>>>,
         reactive_background_enabled: Arc<AtomicBool>,
         low_frequency_level: Arc<super::reactive::ReactiveState>,
+        auto_mix_enabled: Arc<AtomicBool>,
         app_handle: AppHandle,
         monitor_stop: Arc<AtomicBool>,
     ) {
         thread::spawn(move || {
             let mut retry = OutputRecovery::default();
             loop {
-                thread::sleep(Duration::from_millis(250));
+                thread::sleep(Duration::from_millis(25));
                 if monitor_stop.load(Ordering::SeqCst) {
                     break;
                 }
 
                 let mut recovery: Option<(String, Option<SongMetadata>, f32, u64)> = None;
+                let mut advanced_event: Option<AudioAdvancedEvent> = None;
+                let mut state_changed = false;
                 let (ended, position, session_id) = {
-                    let player_lock = player_arc.lock().unwrap();
-                    let Some(handle) = player_lock.as_ref() else {
+                    let mut player_lock = player_arc.lock().unwrap();
+                    let Some(handle) = player_lock.as_mut() else {
                         break;
                     };
 
@@ -543,13 +658,96 @@ impl AudioState {
                         break;
                     }
 
-                    let position = handle.player.get_pos().as_secs_f32();
+                    if handle
+                        .shared
+                        .advance_triggered
+                        .swap(false, Ordering::AcqRel)
+                        && let Some(payload) = handle.shared.pending_advance.lock().unwrap().take()
+                    {
+                        handle.session_id = payload.session_id;
+                        handle.path = payload.path.clone();
+                        handle.metadata = payload.metadata.clone();
+                        handle.token = Some(payload.token.clone());
+                        if let Some(next_deck) = handle.next_deck.take() {
+                            let prev = std::mem::replace(&mut handle.current_deck, next_deck);
+                            handle.retiring_deck = Some(prev);
+                        }
+                        if let Some(meta) = payload.metadata.as_ref() {
+                            let _ = smtc::apply_metadata(meta, Some(&app_handle));
+                        }
+                        let vol = *volume_arc.lock().unwrap();
+                        let pos = handle.shared.position();
+                        let paused = handle.player.is_paused();
+                        let playback_rate = handle.shared.playback_rate();
+                        let mixing = handle.shared.mixing.load(Ordering::Relaxed);
+                        advanced_event = Some(AudioAdvancedEvent {
+                            session_id: payload.session_id,
+                            previous_session: payload.previous_session,
+                            token: payload.token,
+                            status: if paused {
+                                PlaybackStatus::Paused
+                            } else {
+                                PlaybackStatus::Playing
+                            },
+                            path: Some(payload.path),
+                            position: pos,
+                            duration: payload.metadata.as_ref().map(|m| m.duration as f32),
+                            volume: vol,
+                            playback_rate,
+                            mixing,
+                            metadata: payload.metadata,
+                        });
+                    }
+
+                    if !handle.shared.mixing.load(Ordering::Relaxed)
+                        && handle.retiring_deck.is_some()
+                    {
+                        handle.retiring_deck = None;
+                    }
+
+                    if handle.shared.mix_missed.swap(false, Ordering::AcqRel)
+                        && !handle.shared.mixing.load(Ordering::Relaxed)
+                    {
+                        if handle
+                            .cmd_tx
+                            .can_accept(MixerCommandKind::CancelUnstartedPlan {
+                                has_continuation: true,
+                            })
+                        {
+                            let cont = handle.cancel_outgoing_plan();
+                            if handle
+                                .cmd_tx
+                                .push(MixerCommand::CancelUnstartedPlan(cont))
+                                .is_ok()
+                            {
+                                handle.drop_incoming_clock();
+                                eprintln!(
+                                    "[automix] Mix missed cue; falling back to sequential playback"
+                                );
+                            } else {
+                                handle.shared.mix_missed.store(true, Ordering::Release);
+                            }
+                        } else {
+                            handle.shared.mix_missed.store(true, Ordering::Release);
+                        }
+                    }
+
+                    if handle
+                        .shared
+                        .state_changed_pending
+                        .swap(false, Ordering::AcqRel)
+                    {
+                        state_changed = true;
+                    }
+
+                    let position = handle.shared.position();
                     let stream_failed = handle.stream_error.load(Ordering::SeqCst);
                     let follow_drift = !stream_failed
                         && matches!(*preference.lock().unwrap(), OutputPreference::SystemDefault)
                         && Self::system_default_drifted(handle.output_device_id.as_deref());
 
-                    let ended = handle.player.empty();
+                    let ended =
+                        handle.shared.ended.load(Ordering::Acquire) || handle.player.empty();
                     if !ended && (stream_failed || follow_drift) {
                         recovery = Some((
                             handle.path.clone(),
@@ -560,6 +758,16 @@ impl AudioState {
                     }
                     (ended, position, handle.session_id)
                 };
+
+                if let Some(event) = advanced_event {
+                    let _ = app_handle.emit("audio:advanced", event);
+                }
+                if state_changed {
+                    let _ = app_handle.emit(
+                        "audio:state-changed",
+                        snapshot_from_parts(&player_arc, &volume_arc),
+                    );
+                }
 
                 if let Some((path, metadata, position, session_id)) = recovery {
                     let host = cpal::default_host();
@@ -584,6 +792,7 @@ impl AudioState {
                             active_device_name.clone(),
                             reactive_background_enabled.clone(),
                             low_frequency_level.clone(),
+                            auto_mix_enabled.clone(),
                             app_handle.clone(),
                             monitor_stop.clone(),
                             path,
@@ -681,6 +890,7 @@ impl AudioState {
         active_device_name: Arc<Mutex<Option<String>>>,
         reactive_background_enabled: Arc<AtomicBool>,
         low_frequency_level: Arc<super::reactive::ReactiveState>,
+        auto_mix_enabled: Arc<AtomicBool>,
         app_handle: AppHandle,
         expected_monitor: Arc<AtomicBool>,
         path: String,
@@ -696,6 +906,7 @@ impl AudioState {
             &prepared_preference,
             &prepared_name,
             &low_frequency_level,
+            &auto_mix_enabled,
             path,
             metadata.clone(),
             false,
@@ -713,10 +924,11 @@ impl AudioState {
             };
 
             let mut current_preference = preference.lock().unwrap();
+            let cur_pos = current.shared.position();
             if !Arc::ptr_eq(&current.monitor_stop, &expected_monitor)
                 || *current_preference != expected_preference
-                || current.player.get_pos().as_secs_f32() < position - 0.5
-                || current.player.get_pos().as_secs_f32() > position + 2.0
+                || cur_pos < position - 0.5
+                || cur_pos > position + 2.0
             {
                 Self::dispose_playback(Some(new_handle));
                 return Ok(());
@@ -752,6 +964,7 @@ impl AudioState {
             active_device_name,
             reactive_background_enabled.clone(),
             low_frequency_level.clone(),
+            auto_mix_enabled,
             app_handle.clone(),
             new_monitor_stop.clone(),
         );
@@ -833,33 +1046,469 @@ impl AudioState {
     }
 
     pub fn seek(&self, seconds: f32) -> Result<PlaybackSnapshot, String> {
-        let player = self
-            .player
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|handle| (handle.session_id, handle.player.clone()));
-        if let Some((session_id, player)) = player {
-            let position = Duration::from_secs_f32(seconds.max(0.0));
-            let result = player.try_seek(position);
-            if !self
-                .player
-                .lock()
-                .unwrap()
-                .as_ref()
-                .is_some_and(|handle| handle.session_id == session_id)
-            {
-                return Ok(self.snapshot());
+        let target = seconds.max(0.0);
+        let seek_req = {
+            let mut player_lock = self.player.lock().unwrap();
+            player_lock.as_mut().map(|handle| {
+                let was_mixing = handle.shared.mixing.load(Ordering::Relaxed);
+                handle.retiring_deck = None;
+                if was_mixing {
+                    handle.next_deck = None;
+                }
+                handle.current_deck.clock = None;
+                let prev_seek_gen = handle.shared.seek_generation.fetch_add(1, Ordering::AcqRel);
+                let seek_gen = prev_seek_gen + 1;
+                let prev_pos_bits = handle
+                    .shared
+                    .position_bits
+                    .swap((target as f64).to_bits(), Ordering::AcqRel);
+                handle.shared.mixing.store(false, Ordering::Relaxed);
+                handle.shared.ended.store(false, Ordering::Release);
+                let (reply_tx, reply_rx) = mpsc::channel();
+                let sent = handle
+                    .current_deck
+                    .control_tx
+                    .send(DecoderControl::Seek {
+                        position: target as f64,
+                        clock: None,
+                        reply: reply_tx,
+                    })
+                    .is_ok();
+                (
+                    handle.session_id,
+                    prev_seek_gen,
+                    seek_gen,
+                    prev_pos_bits,
+                    sent,
+                    reply_rx,
+                )
+            })
+        };
+
+        if let Some((session_id, prev_seek_gen, seek_gen, prev_pos_bits, sent, reply_rx)) = seek_req
+        {
+            let cancel_seek_gen = || {
+                if let Ok(mut player_lock) = self.player.lock()
+                    && let Some(handle) =
+                        player_lock.as_mut().filter(|h| h.session_id == session_id)
+                    && handle
+                        .cmd_tx
+                        .push(MixerCommand::CancelSeek {
+                            generation: seek_gen,
+                        })
+                        .is_err()
+                {
+                    let _ = handle.shared.seek_generation.compare_exchange(
+                        seek_gen,
+                        prev_seek_gen,
+                        Ordering::AcqRel,
+                        Ordering::Relaxed,
+                    );
+                    handle
+                        .shared
+                        .position_bits
+                        .store(prev_pos_bits, Ordering::Release);
+                }
+            };
+
+            if !sent {
+                cancel_seek_gen();
+                return Err("音频解码器已停止".to_string());
             }
-            result.map_err(|e| format!("Failed to seek audio: {e}"))?;
-            let actual = player.get_pos().as_secs_f32();
-            smtc::set_position(actual);
+            let seek_res = match reply_rx.recv_timeout(Duration::from_secs(3)) {
+                Ok(res) => res,
+                Err(_) => {
+                    cancel_seek_gen();
+                    return Err("音频跳转超时".to_string());
+                }
+            };
+            let (consumer, output_start) = match seek_res {
+                Ok(ok) => ok,
+                Err(err) => {
+                    cancel_seek_gen();
+                    return Err(err);
+                }
+            };
+
+            let mut player_lock = self.player.lock().unwrap();
+            let Some(handle) = player_lock
+                .as_mut()
+                .filter(|handle| handle.session_id == session_id)
+            else {
+                return Ok(self.snapshot());
+            };
+
+            if handle.shared.seek_generation.load(Ordering::Acquire) == seek_gen {
+                if handle
+                    .cmd_tx
+                    .push(MixerCommand::ReplaceCurrent {
+                        consumer,
+                        output_start,
+                        clock: None,
+                        generation: seek_gen,
+                    })
+                    .is_err()
+                {
+                    let _ = handle.shared.seek_generation.compare_exchange(
+                        seek_gen,
+                        prev_seek_gen,
+                        Ordering::AcqRel,
+                        Ordering::Relaxed,
+                    );
+                    handle
+                        .shared
+                        .position_bits
+                        .store(prev_pos_bits, Ordering::Release);
+                    return Err("混音命令队列已满，无法完成跳转".to_string());
+                }
+                handle
+                    .shared
+                    .position_bits
+                    .store(output_start.to_bits(), Ordering::Release);
+                handle.drop_incoming_clock();
+                smtc::set_position(output_start as f32);
+            }
         }
+
         let snapshot = self.snapshot();
         if let Some(app_handle) = self.app_handle.lock().ok().and_then(|h| h.clone()) {
             let _ = app_handle.emit("audio:state-changed", snapshot.clone());
         }
         Ok(snapshot)
+    }
+
+    pub fn set_automix_enabled(&self, enabled: bool) {
+        let enabled = enabled && cfg!(all(target_os = "windows", target_arch = "x86_64"));
+        let was_enabled = self.auto_mix_enabled.swap(enabled, Ordering::AcqRel);
+        if let Ok(mut player_lock) = self.player.lock()
+            && let Some(handle) = player_lock.as_mut()
+        {
+            handle.shared.auto_mix.store(enabled, Ordering::Relaxed);
+            if was_enabled && !enabled && !handle.shared.mixing.load(Ordering::Relaxed) {
+                if handle
+                    .cmd_tx
+                    .can_accept(MixerCommandKind::CancelUnstartedPlan {
+                        has_continuation: true,
+                    })
+                {
+                    let cont = handle.cancel_outgoing_plan();
+                    if handle
+                        .cmd_tx
+                        .push(MixerCommand::CancelUnstartedPlan(cont))
+                        .is_ok()
+                    {
+                        handle.drop_incoming_clock();
+                    } else {
+                        handle.shared.mix_missed.store(true, Ordering::Release);
+                    }
+                } else {
+                    handle.shared.mix_missed.store(true, Ordering::Release);
+                }
+            }
+        }
+    }
+
+    pub fn queue_next(
+        &self,
+        session_id: u64,
+        token: String,
+        path: Option<String>,
+        metadata: Option<SongMetadata>,
+    ) -> Result<bool, String> {
+        let mut player_lock = self.player.lock().unwrap();
+        let Some(handle) = player_lock.as_mut() else {
+            return Ok(false);
+        };
+        if handle.session_id != session_id
+            || handle.shared.ended.load(Ordering::Acquire)
+            || handle.shared.mixing.load(Ordering::Relaxed)
+        {
+            return Ok(false);
+        }
+
+        let Some(next_path) = path.filter(|p| !p.is_empty()) else {
+            if !handle.cmd_tx.can_accept(MixerCommandKind::CancelNext {
+                has_continuation: true,
+            }) {
+                return Err("混音命令队列已满，无法取消下一曲".to_string());
+            }
+            let cont = handle.cancel_outgoing_plan();
+            if handle.cmd_tx.push(MixerCommand::CancelNext(cont)).is_err() {
+                return Err("混音命令队列已满，无法取消下一曲".to_string());
+            }
+            handle.next_deck = None;
+            return Ok(true);
+        };
+
+        if handle
+            .next_deck
+            .as_ref()
+            .is_some_and(|n| n.token.as_deref() == Some(token.as_str()) && n.path == next_path)
+        {
+            return Ok(true);
+        }
+
+        if !handle.cmd_tx.can_accept(MixerCommandKind::CancelNext {
+            has_continuation: true,
+        }) {
+            return Err("混音命令队列已满，无法更新下一曲".to_string());
+        }
+        let cont = handle.cancel_outgoing_plan();
+        if handle.cmd_tx.push(MixerCommand::CancelNext(cont)).is_err() {
+            return Err("混音命令队列已满，无法更新下一曲".to_string());
+        }
+        handle.next_deck = None;
+
+        let next_session = self.next_session_id.fetch_add(1, Ordering::Relaxed);
+        let sample_rate = handle.shared.sample_rate;
+        let (consumer, status, control_tx, join_handle) = spawn_deck_decoder(
+            next_path.clone(),
+            sample_rate,
+            0.0,
+            self.auto_mix_enabled.clone(),
+            None,
+        )?;
+
+        let deck_audio = DeckAudioState::new(
+            consumer,
+            status.clone(),
+            sample_rate,
+            0.0,
+            next_session,
+            Some(token.clone()),
+            next_path.clone(),
+            metadata.clone(),
+        );
+        if handle
+            .cmd_tx
+            .push(MixerCommand::QueueNext(Box::new(deck_audio)))
+            .is_err()
+        {
+            return Err("无法将下一曲加入混音队列".to_string());
+        }
+
+        handle.next_deck = Some(DeckHandle {
+            session_id: next_session,
+            token: Some(token),
+            path: next_path,
+            metadata,
+            clock: None,
+            status,
+            control_tx,
+            join_handle: Some(join_handle),
+        });
+        Ok(true)
+    }
+
+    pub fn set_automix_plan(
+        &self,
+        session_id: u64,
+        token: String,
+        plan: MixPlanInput,
+    ) -> Result<bool, String> {
+        if !self.auto_mix_enabled.load(Ordering::Acquire) {
+            return Ok(false);
+        }
+        if !plan.duration.is_finite()
+            || !plan.handover.is_finite()
+            || !plan.announce.is_finite()
+            || !plan.incoming_gain.is_finite()
+            || plan.duration <= 0.0
+            || plan.handover <= 0.0
+            || plan.handover >= plan.duration
+            || plan.announce <= 0.0
+            || plan.announce >= plan.duration
+            || plan.incoming_gain < 0.5
+            || plan.incoming_gain > 2.0
+        {
+            return Err("Mix plan is outside track coverage".to_string());
+        }
+
+        let mut clock_a = MixClock::parse(plan.clock_a)?;
+        let clock_b = MixClock::parse(plan.clock_b)?;
+        clock_a.set_bands(plan.band_knots, plan.duration)?;
+        clock_a.set_filters(plan.filter_knots, plan.duration)?;
+
+        if clock_a.points.first().unwrap()[0].abs() > 1e-6
+            || clock_b.points.first().unwrap()[0].abs() > 1e-6
+            || (clock_a.points.first().unwrap()[1] - plan.a_start).abs() > 1e-6
+            || (clock_b.points.first().unwrap()[1] - plan.b_entry).abs() > 1e-6
+            || (clock_a.points.last().unwrap()[0] - plan.duration).abs() > 1e-6
+            || (clock_b.points.last().unwrap()[0] - plan.duration).abs() > 1e-6
+        {
+            return Err("Mix plan is outside track coverage".to_string());
+        }
+
+        let (
+            sample_rate,
+            next_session,
+            next_path,
+            queued_status,
+            seek_generation,
+            dur_a,
+            dur_b,
+            pos_now,
+        ) = {
+            let player_lock = self.player.lock().unwrap();
+            let Some(handle) = player_lock.as_ref() else {
+                return Ok(false);
+            };
+            if handle.session_id != session_id
+                || handle.shared.mixing.load(Ordering::Relaxed)
+                || handle.shared.ended.load(Ordering::Acquire)
+            {
+                return Ok(false);
+            }
+            let Some(next) = handle.next_deck.as_ref() else {
+                return Ok(false);
+            };
+            if next.token.as_deref() != Some(token.as_str())
+                || handle
+                    .current_deck
+                    .clock
+                    .as_ref()
+                    .is_some_and(|c| c.outgoing)
+                || !handle.cmd_tx.can_accept(MixerCommandKind::InstallMixPlan)
+            {
+                return Ok(false);
+            }
+            let dur_a = handle
+                .metadata
+                .as_ref()
+                .map(|m| m.duration as f64)
+                .filter(|&d| d > 0.0)
+                .unwrap_or(f64::INFINITY);
+            let dur_b = next
+                .metadata
+                .as_ref()
+                .map(|m| m.duration as f64)
+                .filter(|&d| d > 0.0)
+                .unwrap_or(f64::INFINITY);
+            (
+                handle.shared.sample_rate,
+                next.session_id,
+                next.path.clone(),
+                next.status.clone(),
+                handle.shared.seek_generation.load(Ordering::Acquire),
+                dur_a,
+                dur_b,
+                handle.shared.position() as f64,
+            )
+        };
+
+        if clock_a.points.last().unwrap()[1] > dur_a + 1.5
+            || clock_b.points.last().unwrap()[1] > dur_b + 1.5
+        {
+            return Err("Mix plan is outside track coverage".to_string());
+        }
+        if pos_now + 4.0 >= plan.a_start {
+            return Ok(false);
+        }
+
+        // Keep the queued decoder at frame zero until the prepared mix can commit.
+        let next_output_start = clock_b.output(plan.b_entry);
+        let clock_b_arc = Arc::new(clock_b);
+        let (next_consumer, next_status, control_tx, join_handle) = spawn_deck_decoder(
+            next_path.clone(),
+            sample_rate,
+            plan.b_entry,
+            self.auto_mix_enabled.clone(),
+            Some(clock_b_arc.clone()),
+        )?;
+        let mut prepared = DeckHandle {
+            session_id: next_session,
+            token: Some(token.clone()),
+            path: next_path,
+            metadata: None,
+            clock: Some(clock_b_arc.clone()),
+            status: next_status.clone(),
+            control_tx,
+            join_handle: Some(join_handle),
+        };
+
+        let preroll_frames = (sample_rate as u64) / 2;
+        {
+            let mut guard = next_status.progress_mutex.lock().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while next_status.buffered_frames.load(Ordering::Relaxed) < preroll_frames
+                && !next_status.eof.load(Ordering::Relaxed)
+                && !next_status.failed.load(Ordering::Relaxed)
+            {
+                let rem = deadline.saturating_duration_since(Instant::now());
+                if rem.is_zero() {
+                    break;
+                }
+                let (g, _) = next_status.progress_cv.wait_timeout(guard, rem).unwrap();
+                guard = g;
+            }
+        }
+
+        let mut player_lock = self.player.lock().unwrap();
+        let Some(handle) = player_lock.as_mut() else {
+            return Ok(false);
+        };
+        if !self.auto_mix_enabled.load(Ordering::Acquire)
+            || handle.session_id != session_id
+            || handle.shared.active_session_id.load(Ordering::Acquire) != session_id
+            || handle.shared.seek_generation.load(Ordering::Acquire) != seek_generation
+            || !handle.next_deck.as_ref().is_some_and(|next| {
+                Arc::ptr_eq(&next.status, &queued_status)
+                    && next.session_id == next_session
+                    && next.token.as_deref() == Some(token.as_str())
+            })
+            || next_status.failed.load(Ordering::Acquire)
+            || handle.shared.mixing.load(Ordering::Relaxed)
+            || handle.shared.ended.load(Ordering::Acquire)
+            || handle
+                .current_deck
+                .clock
+                .as_ref()
+                .is_some_and(|c| c.outgoing)
+            || handle.shared.position() as f64 + 3.0 >= plan.a_start
+            || next_status.buffered_frames.load(Ordering::Relaxed) < preroll_frames
+        {
+            return Ok(false);
+        }
+
+        let origin = handle
+            .current_deck
+            .clock
+            .as_ref()
+            .map(|c| c.output(plan.a_start))
+            .unwrap_or(plan.a_start);
+        for pt in &mut clock_a.points {
+            pt[0] += origin;
+        }
+        clock_a.outgoing = true;
+        clock_a.handover = plan.handover;
+        clock_a.announce = plan.announce;
+        clock_a.lead_beat = plan.lead_beat;
+        clock_a.lead_body = plan.lead_body;
+        let clock_a_arc = Arc::new(clock_a);
+
+        handle.try_install_mix_plan(
+            clock_a_arc,
+            plan.incoming_gain as f32,
+            next_consumer,
+            next_status,
+            clock_b_arc,
+            next_output_start,
+        )?;
+        prepared.metadata = handle
+            .next_deck
+            .as_mut()
+            .and_then(|next| next.metadata.take());
+        handle.next_deck = Some(prepared);
+
+        Ok(true)
+    }
+
+    pub fn confirm_advance(&self, session_id: u64, token: String) -> bool {
+        let player_lock = self.player.lock().unwrap();
+        let Some(handle) = player_lock.as_ref() else {
+            return false;
+        };
+        handle.session_id == session_id && handle.token.as_deref() == Some(token.as_str())
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -941,7 +1590,7 @@ impl AudioState {
                 (
                     h.path.clone(),
                     h.metadata.clone(),
-                    h.player.get_pos().as_secs_f32(),
+                    h.shared.position(),
                     h.monitor_stop.clone(),
                     h.session_id,
                 )
@@ -970,6 +1619,7 @@ impl AudioState {
             self.active_device_name.clone(),
             self.reactive_background_enabled.clone(),
             self.low_frequency_level.clone(),
+            self.auto_mix_enabled.clone(),
             app_handle,
             monitor_stop,
             path,
@@ -985,7 +1635,7 @@ impl AudioState {
 
     pub fn get_position(&self) -> Result<f32, String> {
         if let Some(handle) = self.player.lock().unwrap().as_ref() {
-            let position = handle.player.get_pos().as_secs_f32();
+            let position = handle.shared.position();
             smtc::set_position(position);
             return Ok(position);
         }
@@ -1055,9 +1705,6 @@ mod tests {
             start + Duration::from_millis(3001)
         ));
     }
-    use core::num::NonZero;
-    use rodio::buffer::SamplesBuffer;
-
     #[test]
     fn missing_audio_file_returns_code_without_loading_playback() {
         let state = AudioState::new();
@@ -1079,18 +1726,87 @@ mod tests {
     }
 
     #[test]
-    fn low_frequency_source_preserves_pcm_and_forwards_seek() {
-        let samples = vec![0.2, -0.2, 0.7, -0.7, 0.0, 0.0];
-        let source = SamplesBuffer::new(
-            NonZero::new(2).unwrap(),
-            NonZero::new(44_100).unwrap(),
-            samples.clone(),
-        );
-        let mut analyzed = LowFrequencySource::new(
-            source,
-            Arc::new(crate::modules::player::reactive::ReactiveState::new()),
-        );
-        assert_eq!(analyzed.by_ref().collect::<Vec<_>>(), samples);
-        assert!(analyzed.try_seek(Duration::ZERO).is_ok());
+    fn install_mix_plan_push_failure_preserves_clock_and_decoder_state() {
+        let rate = 48_000_u32;
+        let (cmd_tx, _cmd_rx) = mixer_command_channel(1);
+        let (_p0, c0) = rtrb::RingBuffer::<f32>::new(64);
+        cmd_tx
+            .push(MixerCommand::ReplaceCurrent {
+                consumer: c0,
+                output_start: 0.0,
+                clock: None,
+                generation: 1,
+            })
+            .unwrap();
+
+        let (cur_tx, cur_rx) = mpsc::channel();
+        let (next_tx, _next_rx) = mpsc::channel();
+        let sink = rodio::DeviceSinkBuilder::open_default_sink();
+        let Ok(stream) = sink else {
+            // Skip if no audio output device exists on CI runner; queue-full rollback is still
+            // verified by rejected_install_keeps_original_next_buffer_readable.
+            return;
+        };
+        let player = Arc::new(Player::connect_new(stream.mixer()));
+        let shared = Arc::new(MixerSharedState::new(
+            rate,
+            1,
+            "a.flac".into(),
+            None,
+            0.0,
+            true,
+        ));
+        let mut handle = PlaybackHandle {
+            _stream: stream,
+            output_device_id: None,
+            player,
+            monitor_stop: Arc::new(AtomicBool::new(false)),
+            stream_error: Arc::new(AtomicBool::new(false)),
+            path: "a.flac".into(),
+            metadata: None,
+            session_id: 1,
+            token: None,
+            shared,
+            cmd_tx,
+            current_deck: DeckHandle {
+                session_id: 1,
+                token: None,
+                path: "a.flac".into(),
+                metadata: None,
+                clock: None,
+                status: Arc::new(super::super::mixer::DeckStatus::new()),
+                control_tx: cur_tx,
+                join_handle: None,
+            },
+            next_deck: Some(DeckHandle {
+                session_id: 2,
+                token: Some("tok-b".into()),
+                path: "b.flac".into(),
+                metadata: None,
+                clock: None,
+                status: Arc::new(super::super::mixer::DeckStatus::new()),
+                control_tx: next_tx,
+                join_handle: None,
+            }),
+            retiring_deck: None,
+        };
+
+        let (_p1, next_consumer) = rtrb::RingBuffer::<f32>::new(64);
+        let clock_a = Arc::new(MixClock::parse(vec![[0.0, 0.0], [1.0, 1.0]]).unwrap());
+        let clock_b = Arc::new(MixClock::parse(vec![[0.0, 0.0], [1.0, 1.0]]).unwrap());
+        let err = handle
+            .try_install_mix_plan(
+                clock_a,
+                1.0,
+                next_consumer,
+                Arc::new(super::super::mixer::DeckStatus::new()),
+                clock_b,
+                0.0,
+            )
+            .unwrap_err();
+        assert!(err.contains("混音命令队列已满"));
+        assert!(handle.current_deck.clock.is_none());
+        assert!(handle.next_deck.as_ref().unwrap().clock.is_none());
+        assert!(cur_rx.try_recv().is_err());
     }
 }

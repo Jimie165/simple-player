@@ -1,3 +1,3 @@
 [workspace]
-members = ["tauri"]
+members = ["tauri", "automix-analyzer"]
 resolver = "2"

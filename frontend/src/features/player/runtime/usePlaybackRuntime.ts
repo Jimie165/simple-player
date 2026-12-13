@@ -6,6 +6,7 @@ import { usePlaybackActions } from '@/hooks/playback/usePlaybackActions';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { PlaybackSnapshot } from '@/types';
 import { useAutoOnlineLyrics } from '@/features/player/runtime/useAutoOnlineLyrics';
+import { useAutoMixRuntime } from '@/features/player/runtime/useAutoMixRuntime';
 import { handleAudioOutputError } from '@/features/player/runtime/handleAudioOutputError';
 import type { AudioOutputError } from '@/features/player/runtime/handleAudioOutputError';
 import { selectPlaybackAdvancing } from '@/features/player/runtime/selectPlaybackAdvancing';
@@ -237,6 +238,7 @@ function usePlaybackRuntime() {
 /** Isolates playback-store subscriptions from the application render tree. */
 export function PlaybackRuntime() {
     usePlaybackRuntime();
+    useAutoMixRuntime();
     useAutoOnlineLyrics();
     return null;
 }

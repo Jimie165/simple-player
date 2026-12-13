@@ -23,6 +23,7 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .manage(audio_state)
+        .manage(modules::player::automix_analyzer::AutoMixAnalyzerState::new())
         .manage(modules::library::covers::SongArtworkState(Mutex::new(())))
         .setup(|app| {
             let directories = utils::paths::AppDirectories::initialize(app)?;
@@ -110,6 +111,12 @@ fn main() {
             commands::player::list_audio_outputs,
             commands::player::get_audio_output,
             commands::player::set_audio_output,
+            commands::player::set_automix_enabled,
+            commands::player::queue_next_audio,
+            commands::player::set_automix_plan,
+            commands::player::confirm_audio_advance,
+            commands::player::analyze_automix_track,
+            commands::player::cancel_automix_analysis,
             // File commands
             commands::files::get_app_directories,
             commands::files::get_metadata,

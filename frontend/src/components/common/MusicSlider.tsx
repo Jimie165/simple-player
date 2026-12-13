@@ -22,6 +22,8 @@ interface MusicSliderProps {
     hoverHeightClass?: string;
     activeHeightClass?: string;
     thumbClassName?: string;
+    /** 填充提亮并向外泛光，用于标示交叉渐变过渡。 */
+    glow?: boolean;
 }
 
 /**
@@ -37,7 +39,8 @@ export default function MusicSlider({
     trackHeightClass = "h-1.5",
     hoverHeightClass = "group-hover:h-2.5",
     activeHeightClass = "group-active:h-3",
-    thumbClassName
+    thumbClassName,
+    glow = false,
 }: MusicSliderProps) {
     const pointerDrag = useRangePointerDrag(onMouseDown, onMouseUp);
     const percent = max > min ? ((value - min) / (max - min)) * 100 : 0;
@@ -49,6 +52,15 @@ export default function MusicSlider({
             disabled && !loading && dimWhenDisabled && "opacity-40",
             className
         )}>
+            {/* 泛光：位于会裁剪的轨道之外，才能溢出轨道边缘 */}
+            <div
+                aria-hidden="true"
+                className={clsx(
+                    "pointer-events-none absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-white blur-[6px] transition-opacity duration-700 ease-out",
+                    glow && !loading ? "opacity-70" : "opacity-0",
+                )}
+                style={{ width: `${percent}%` }}
+            />
             {/* 轨道 & 填充容器 */}
             <div className={clsx(
                 "music-slider-track relative w-full rounded-full overflow-hidden transition-[height,clip-path,background-color] duration-200 ease-out",
@@ -61,7 +73,7 @@ export default function MusicSlider({
                 <div
                     className={clsx(
                         "absolute left-0 top-0 bottom-0 transition-colors duration-700 ease-out",
-                        fillColor,
+                        glow ? "bg-white" : fillColor,
                         loading && 'playback-progress-loading-fill'
                     )}
                     style={{ width: `${percent}%` }}

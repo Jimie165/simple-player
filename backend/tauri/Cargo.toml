@@ -7,6 +7,7 @@ description = "A high-performance media player built with Tauri."
 [build-dependencies]
 # 使用 Tauri v2 的构建工具
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 # Tauri v2 核心库
@@ -26,6 +27,7 @@ cpal = "0.18.2"
 rodio = { version = "0.23.0", features = ["symphonia-all"] }
 rustfft = "6.4"
 rtrb = "0.4.1"
+rubato = "5.1.1"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "json", "query", "rustls", "system-proxy"] }
 base64 = "0.23"
 flate2 = "1"
